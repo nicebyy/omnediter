@@ -1,6 +1,5 @@
 import React from 'react';
 import { Globe } from 'lucide-react';
-import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
 
 export const StatusBar: React.FC = () => {
@@ -13,9 +12,7 @@ export const StatusBar: React.FC = () => {
       <div className="flex items-center gap-3">
         <span className="inline-flex items-center gap-1.5 text-[#00ff9d]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#00ff9d] shadow-[0_0_6px_#00ff9d]" />
-          {settings.autosaveEnabled
-            ? translate(lang, 'status.autosaveActive')
-            : translate(lang, 'status.autosaveDraft')}
+          AUTO
         </span>
         {activeDoc?.path && (
           <span className="hidden max-w-md truncate text-slate-500 md:inline">
@@ -24,18 +21,13 @@ export const StatusBar: React.FC = () => {
         )}
       </div>
 
-      <div className="flex items-center gap-4">
-        <span className="hidden sm:inline text-slate-500">
-          {translate(lang, 'status.shortcutHint')}
-        </span>
-        <button
-          onClick={() => setLanguage(lang === 'ko' ? 'en' : 'ko')}
-          className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0a0f1d] px-2 py-0.5 text-[10px] text-[#00f3ff] hover:border-[#00f3ff]/50"
-        >
-          <Globe className="h-3 w-3" />
-          {lang.toUpperCase()}
-        </button>
-      </div>
+      <button
+        onClick={() => setLanguage(lang === 'ko' ? 'en' : 'ko')}
+        className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0a0f1d] px-2 py-0.5 text-[10px] text-[#00f3ff] hover:border-[#00f3ff]/50"
+      >
+        <Globe className="h-3 w-3" />
+        {lang.toUpperCase()}
+      </button>
     </footer>
   );
 };

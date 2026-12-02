@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:electron": "concurrently -k \"vite\" \"wait-on tcp:5173 && npm run electron:start\"",
+    "dev:electron": "concurrently -k \"vite\" \"wait-on tcp:5173 && npm run build:electron && electron . --dev\"",
     "build:electron": "tsc -p tsconfig.electron.json",
     "electron:start": "npm run build:electron && electron .",
     "build": "tsc -b && vite build && npm run build:electron",

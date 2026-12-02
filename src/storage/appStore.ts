@@ -276,115 +276,127 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     openFromBytes: async (fileName, filePath, data, text) => {
-      if (filePath) {
-        const existing = get().documents.find((d) => d.path === filePath);
-        if (existing) {
-          set({ activeDocId: existing.id });
-          return;
+      try {
+        if (filePath) {
+          const existing = get().documents.find((d) => d.path === filePath);
+          if (existing) {
+            set({ activeDocId: existing.id });
+            return;
+          }
         }
+
+        const safeBytes = data ? new Uint8Array(data) : undefined;
+        const kind = detectDocumentKind(fileName);
+        const id = uid(kind);
+        let newDoc: OpenDocument;
+
+        if (kind === 'markdown') {
+          const decoded =
+            text ?? (safeBytes ? new TextDecoder('utf-8').decode(safeBytes) : '');
+          newDoc = {
+            id,
+            name: fileName,
+            path: filePath,
+            kind,
+            isDirty: false,
+            saveStatus: 'saved',
+            lastSavedAt: Date.now(),
+            markdownText: decoded,
+          };
+        } else if (kind === 'pdf') {
+          if (!safeBytes) return;
+          const pdfPages = await inspectPdfPages(safeBytes);
+          newDoc = {
+            id,
+            name: fileName,
+            path: filePath,
+            kind,
+            isDirty: false,
+            saveStatus: 'saved',
+            lastSavedAt: Date.now(),
+            pdfBytes: safeBytes,
+            pdfPages,
+            pdfAnnotations: [],
+          };
+        } else if (kind === 'hwp') {
+          if (!safeBytes) return;
+          const hwpData = await parseHwpBuffer(safeBytes, fileName);
+          newDoc = {
+            id,
+            name: fileName,
+            path: filePath,
+            kind,
+            isDirty: false,
+            saveStatus: 'saved',
+            lastSavedAt: Date.now(),
+            hwpData,
+          };
+        } else {
+          if (!safeBytes) return;
+          const pptData = await parsePptxBuffer(safeBytes, fileName);
+          newDoc = {
+            id,
+            name: fileName,
+            path: filePath,
+            kind: 'pptx',
+            isDirty: false,
+            saveStatus: 'saved',
+            lastSavedAt: Date.now(),
+            pptData,
+          };
+        }
+
+        let updatedRecent = get().recentFiles;
+        if (filePath) {
+          updatedRecent = pushRecentFile({
+            path: filePath,
+            name: fileName,
+            kind,
+            lastOpenedAt: Date.now(),
+          });
+        }
+
+        set((s) => ({
+          documents: [...s.documents, newDoc],
+          activeDocId: id,
+          recentFiles: updatedRecent,
+        }));
+      } catch (err) {
+        get().showToast(
+          err instanceof Error ? err.message : '파일을 열 수 없습니다.'
+        );
       }
-
-      const kind = detectDocumentKind(fileName);
-      const id = uid(kind);
-      let newDoc: OpenDocument;
-
-      if (kind === 'markdown') {
-        const decoded =
-          text ?? (data ? new TextDecoder('utf-8').decode(data) : '');
-        newDoc = {
-          id,
-          name: fileName,
-          path: filePath,
-          kind,
-          isDirty: false,
-          saveStatus: 'saved',
-          lastSavedAt: Date.now(),
-          markdownText: decoded,
-        };
-      } else if (kind === 'pdf') {
-        if (!data) return;
-        const pdfPages = await inspectPdfPages(data);
-        newDoc = {
-          id,
-          name: fileName,
-          path: filePath,
-          kind,
-          isDirty: false,
-          saveStatus: 'saved',
-          lastSavedAt: Date.now(),
-          pdfBytes: data,
-          pdfPages,
-          pdfAnnotations: [],
-        };
-      } else if (kind === 'hwp') {
-        if (!data) return;
-        const hwpData = await parseHwpBuffer(data, fileName);
-        newDoc = {
-          id,
-          name: fileName,
-          path: filePath,
-          kind,
-          isDirty: false,
-          saveStatus: 'saved',
-          lastSavedAt: Date.now(),
-          hwpData,
-        };
-      } else {
-        if (!data) return;
-        const pptData = await parsePptxBuffer(data, fileName);
-        newDoc = {
-          id,
-          name: fileName,
-          path: filePath,
-          kind: 'pptx',
-          isDirty: false,
-          saveStatus: 'saved',
-          lastSavedAt: Date.now(),
-          pptData,
-        };
-      }
-
-      let updatedRecent = get().recentFiles;
-      if (filePath) {
-        updatedRecent = pushRecentFile({
-          path: filePath,
-          name: fileName,
-          kind,
-          lastOpenedAt: Date.now(),
-        });
-      }
-
-      set((s) => ({
-        documents: [...s.documents, newDoc],
-        activeDocId: id,
-        recentFiles: updatedRecent,
-      }));
     },
 
     openFileViaDialog: async () => {
-      if (window.omniAPI) {
-        const res = await window.omniAPI.openFileDialog();
-        if (!res.canceled && res.fileName) {
-          await get().openFromBytes(
-            res.fileName,
-            res.filePath ?? null,
-            res.data,
-            res.text
-          );
+      try {
+        if (window.omniAPI) {
+          const res = await window.omniAPI.openFileDialog();
+          if (!res.canceled && res.fileName) {
+            await get().openFromBytes(
+              res.fileName,
+              res.filePath ?? null,
+              res.data,
+              res.text
+            );
+          }
+          return;
         }
-        return;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.md,.markdown,.txt,.pdf,.hwp,.hwpx,.pptx';
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          const buf = new Uint8Array(await file.arrayBuffer());
+          await get().openFromBytes(file.name, null, buf);
+        };
+        input.click();
+      } catch (err) {
+        get().showToast(
+          err instanceof Error ? err.message : '파일 열기 중 오류가 발생했습니다.'
+        );
       }
-      // Browser fallback: trigger hidden file input
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.md,.markdown,.txt,.pdf,.hwp,.hwpx,.pptx';
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        const buf = new Uint8Array(await file.arrayBuffer());
-        await get().openFromBytes(file.name, null, buf);
-      };
-      input.click();
     },
 
     openRecentFile: async (filePath) => {

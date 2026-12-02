@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { CyberCat } from './components/CyberCat';
 import { EmptyState } from './components/EmptyState';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
@@ -79,6 +80,7 @@ export const App: React.FC = () => {
       </main>
 
       <StatusBar />
+      <CyberCat />
 
       {toastMessage && (
         <div className="no-print fixed right-5 bottom-10 z-50 rounded-lg border border-[#00f3ff] bg-[#0a0f1d]/95 px-4 py-2 font-mono text-xs text-[#00f3ff] shadow-[0_0_20px_rgba(0,243,255,0.3)]">

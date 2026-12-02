@@ -1,24 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
   FileCode2,
+  FileDown,
   FilePlus2,
+  FileText,
   Files,
   FolderOpen,
+  Layers,
+  Loader2,
   Maximize2,
   Minus,
   PanelLeft,
   Presentation,
   Printer,
   Save,
-  FileDown,
   X,
-  CheckCircle2,
-  Loader2,
-  AlertCircle,
-  FileText,
 } from 'lucide-react';
-import { useAppStore } from '../storage/appStore';
 import { translate } from '../locales';
+import { useAppStore } from '../storage/appStore';
 import { getKindBadge } from '../utils/fileType';
 
 export const TopBar: React.FC = () => {
@@ -40,6 +42,7 @@ export const TopBar: React.FC = () => {
     toggleAutosave,
   } = useAppStore();
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const lang = settings.language;
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
 
@@ -47,7 +50,7 @@ export const TopBar: React.FC = () => {
     if (!activeDoc) return null;
     if (activeDoc.saveStatus === 'saving') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00f3ff]/40 bg-[#00f3ff]/10 px-2.5 py-0.5 text-[11px] font-mono text-[#00f3ff]">
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#00f3ff]/40 bg-[#00f3ff]/10 px-2 py-0.5 text-[11px] font-mono text-[#00f3ff]">
           <Loader2 className="h-3 w-3 animate-spin" />
           {translate(lang, 'topbar.statusSaving')}
         </span>
@@ -55,7 +58,7 @@ export const TopBar: React.FC = () => {
     }
     if (activeDoc.saveStatus === 'error') {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ff007f]/50 bg-[#ff007f]/15 px-2.5 py-0.5 text-[11px] font-mono text-[#ff007f]">
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#ff007f]/50 bg-[#ff007f]/15 px-2 py-0.5 text-[11px] font-mono text-[#ff007f]">
           <AlertCircle className="h-3 w-3" />
           {translate(lang, 'topbar.statusError')}
         </span>
@@ -63,14 +66,14 @@ export const TopBar: React.FC = () => {
     }
     if (activeDoc.isDirty) {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ffb800]/50 bg-[#ffb800]/10 px-2.5 py-0.5 text-[11px] font-mono text-[#ffb800]">
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#ffb800]/50 bg-[#ffb800]/10 px-2 py-0.5 text-[11px] font-mono text-[#ffb800]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#ffb800]" />
           {translate(lang, 'topbar.statusUnsaved')}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00ff9d]/40 bg-[#00ff9d]/10 px-2.5 py-0.5 text-[11px] font-mono text-[#00ff9d]">
+      <span className="inline-flex items-center gap-1 rounded-full border border-[#00ff9d]/40 bg-[#00ff9d]/10 px-2 py-0.5 text-[11px] font-mono text-[#00ff9d]">
         <CheckCircle2 className="h-3 w-3" />
         {translate(lang, 'topbar.statusSaved')}
       </span>
@@ -140,7 +143,7 @@ export const TopBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Document Tabs (Scrollable) */}
+      {/* Document Tabs */}
       <div className="titlebar-no-drag flex flex-1 items-center gap-1 overflow-x-auto px-2">
         {documents.map((doc) => {
           const active = doc.id === activeDocId;
@@ -179,7 +182,7 @@ export const TopBar: React.FC = () => {
         })}
       </div>
 
-      {/* Right Toolbar Actions */}
+      {/* Right Toolbar */}
       <div className="titlebar-no-drag flex items-center gap-1.5">
         {renderSaveBadge()}
 
@@ -196,49 +199,73 @@ export const TopBar: React.FC = () => {
             : translate(lang, 'topbar.autosaveOff')}
         </button>
 
-        <div className="mx-0.5 h-5 w-px bg-slate-800" />
+        {/* Single All-in-One Launcher Button */}
+        <div className="relative">
+          <button
+            onClick={() => setMenuOpen((v) => !v)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#00f3ff]/50 bg-[#0c1322] px-3 font-['Orbitron'] text-[11px] font-bold tracking-wider text-[#00f3ff] transition hover:border-[#00f3ff] hover:bg-[#00f3ff]/15"
+          >
+            <Layers className="h-3.5 w-3.5 text-[#ff007f]" />
+            <span>ALL-IN-ONE</span>
+            <ChevronDown className="h-3 w-3" />
+          </button>
 
-        <button
-          onClick={openFileViaDialog}
-          title={translate(lang, 'topbar.openFile')}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#00f3ff]/35 bg-[#0c1322] px-2.5 text-xs font-medium text-[#00f3ff] transition hover:border-[#00f3ff] hover:bg-[#00f3ff]/15"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">{translate(lang, 'common.open')}</span>
-        </button>
-
-        <button
-          onClick={mergePdfsViaDialog}
-          title={translate(lang, 'topbar.mergePdf')}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ff007f]/35 bg-[#0c1322] px-2.5 text-xs font-medium text-[#ff007f] transition hover:border-[#ff007f] hover:bg-[#ff007f]/15"
-        >
-          <Files className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">{translate(lang, 'topbar.mergePdf')}</span>
-        </button>
-
-        <button
-          onClick={createNewMarkdown}
-          title={translate(lang, 'topbar.newMd')}
-          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-800 bg-[#0a0f1d] text-slate-300 transition hover:border-[#00f3ff]/50 hover:text-[#00f3ff]"
-        >
-          <FileCode2 className="h-4 w-4" />
-        </button>
-
-        <button
-          onClick={createNewHwp}
-          title={translate(lang, 'topbar.newHwp')}
-          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-800 bg-[#0a0f1d] text-slate-300 transition hover:border-[#00ff9d]/50 hover:text-[#00ff9d]"
-        >
-          <FileText className="h-4 w-4" />
-        </button>
-
-        <button
-          onClick={createNewPpt}
-          title={translate(lang, 'topbar.newPpt')}
-          className="grid h-8 w-8 place-items-center rounded-lg border border-slate-800 bg-[#0a0f1d] text-slate-300 transition hover:border-[#ffb800]/50 hover:text-[#ffb800]"
-        >
-          <Presentation className="h-4 w-4" />
-        </button>
+          {menuOpen && (
+            <div className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-1.5 shadow-[0_0_25px_rgba(0,243,255,0.2)] backdrop-blur-md">
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  void openFileViaDialog();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
+              >
+                <FolderOpen className="h-3.5 w-3.5 text-[#00f3ff]" />
+                {translate(lang, 'topbar.openFile')}
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  void mergePdfsViaDialog();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-[#ff007f]/15 hover:text-[#ff007f]"
+              >
+                <Files className="h-3.5 w-3.5 text-[#ff007f]" />
+                {translate(lang, 'topbar.mergePdf')}
+              </button>
+              <div className="my-1 h-px bg-slate-800" />
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  createNewMarkdown();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-300 hover:bg-[#00f3ff]/10 hover:text-[#00f3ff]"
+              >
+                <FileCode2 className="h-3.5 w-3.5 text-[#00f3ff]" />
+                {translate(lang, 'topbar.newMd')}
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  createNewHwp();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-300 hover:bg-[#00ff9d]/10 hover:text-[#00ff9d]"
+              >
+                <FileText className="h-3.5 w-3.5 text-[#00ff9d]" />
+                {translate(lang, 'topbar.newHwp')}
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  createNewPpt();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-300 hover:bg-[#ffb800]/10 hover:text-[#ffb800]"
+              >
+                <Presentation className="h-3.5 w-3.5 text-[#ffb800]" />
+                {translate(lang, 'topbar.newPpt')}
+              </button>
+            </div>
+          )}
+        </div>
 
         {activeDoc && (
           <>
