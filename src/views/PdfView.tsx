@@ -123,7 +123,12 @@ interface PdfPageCanvasProps {
   annotations: PdfAnnotation[];
   selectedAnnId: string | null;
   onSelectAnn: (id: string | null) => void;
-  onPlaceText: (originalIndex: number, x: number, y: number) => void;
+  onPlaceText: (
+    originalIndex: number,
+    x: number,
+    y: number,
+    preset?: { text: string; w?: number; h?: number; fontSize?: number }
+  ) => void;
   onUpdateAnn: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnn: (id: string) => void;
   onVisible: () => void;
@@ -148,6 +153,14 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
+  const [selectionPill, setSelectionPill] = useState<{
+    text: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    fontSize: number;
+  } | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -225,12 +238,102 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     };
   }, [inView, pdfProxy, pageMeta.originalIndex, pageMeta.rotation, zoom]);
 
+  const captureSelectionFromLayer = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !containerRef.current || !textLayerRef.current) {
+      setSelectionPill(null);
+      return;
+    }
+    const text = sel.toString().trim();
+    if (!text) {
+      setSelectionPill(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    if (!textLayerRef.current.contains(range.commonAncestorContainer)) {
+      setSelectionPill(null);
+      return;
+    }
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const selRect = range.getBoundingClientRect();
+    if (selRect.width <= 0 || selRect.height <= 0) {
+      setSelectionPill(null);
+      return;
+    }
+
+    const anchorEl =
+      range.startContainer.nodeType === Node.TEXT_NODE
+        ? range.startContainer.parentElement
+        : (range.startContainer as HTMLElement);
+    const computedPx = anchorEl
+      ? parseFloat(window.getComputedStyle(anchorEl).fontSize)
+      : selRect.height;
+    const baseFontSize = Math.max(
+      9,
+      Math.min(48, Math.round((Number.isFinite(computedPx) ? computedPx : selRect.height) / zoom))
+    );
+
+    setSelectionPill({
+      text,
+      x: Math.max(0, (selRect.left - containerRect.left) / containerRect.width),
+      y: Math.max(0, (selRect.top - containerRect.top) / containerRect.height),
+      w: Math.min(0.95, selRect.width / containerRect.width),
+      h: Math.min(0.95, selRect.height / containerRect.height),
+      fontSize: baseFontSize,
+    });
+  };
+
+  const commitInPlaceSelection = () => {
+    if (!selectionPill) return;
+    onPlaceText(pageMeta.originalIndex, selectionPill.x, selectionPill.y, {
+      text: selectionPill.text,
+      w: selectionPill.w,
+      h: selectionPill.h,
+      fontSize: selectionPill.fontSize,
+    });
+    window.getSelection()?.removeAllRanges();
+    setSelectionPill(null);
+  };
+
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (editTool !== 'text' || !containerRef.current) return;
+    if (editTool !== 'text' || !containerRef.current) {
+      onSelectAnn(null);
+      return;
+    }
     const rect = containerRef.current.getBoundingClientRect();
     const x = Math.max(0.02, Math.min(0.85, (e.clientX - rect.left) / rect.width));
     const y = Math.max(0.02, Math.min(0.92, (e.clientY - rect.top) / rect.height));
     onPlaceText(pageMeta.originalIndex, x, y);
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!containerRef.current || !textLayerRef.current) return;
+    const target = e.target as HTMLElement;
+    if (!textLayerRef.current.contains(target) || target.tagName !== 'SPAN') return;
+    const text = target.textContent?.trim();
+    if (!text) return;
+
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const spanRect = target.getBoundingClientRect();
+    const computedPx = parseFloat(window.getComputedStyle(target).fontSize);
+    const baseFontSize = Math.max(
+      9,
+      Math.min(48, Math.round((Number.isFinite(computedPx) ? computedPx : spanRect.height) / zoom))
+    );
+
+    window.getSelection()?.removeAllRanges();
+    setSelectionPill(null);
+    onPlaceText(
+      pageMeta.originalIndex,
+      Math.max(0, (spanRect.left - containerRect.left) / containerRect.width),
+      Math.max(0, (spanRect.top - containerRect.top) / containerRect.height),
+      {
+        text,
+        w: spanRect.width / containerRect.width,
+        h: spanRect.height / containerRect.height,
+        fontSize: baseFontSize,
+      }
+    );
   };
 
   const startDrag = (e: React.PointerEvent, ann: PdfAnnotation) => {
@@ -270,6 +373,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         registerRef(el);
       }}
       onClick={handleCanvasClick}
+      onDoubleClick={handleDoubleClick}
+      onMouseUp={captureSelectionFromLayer}
       className={`relative mx-auto mb-6 inline-block border border-[#00f3ff]/30 bg-white shadow-[0_0_35px_rgba(0,0,0,0.7)] ${
         editTool === 'text' ? 'cursor-crosshair' : 'cursor-default'
       }`}
@@ -281,6 +386,25 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
           editTool === 'text' ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       />
+
+      {/* Floating In-Place Edit Pill when PDF text is selected */}
+      {selectionPill && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            commitInPlaceSelection();
+          }}
+          style={{
+            left: `${selectionPill.x * 100}%`,
+            top: `${Math.max(0, selectionPill.y * 100 - 4)}%`,
+          }}
+          className="no-print absolute z-20 -translate-y-full rounded-md border border-[#00f3ff] bg-[#0a0f1d] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#00f3ff] shadow-[0_0_12px_rgba(0,243,255,0.4)] hover:bg-[#00f3ff]/20"
+        >
+          텍스트 수정
+        </button>
+      )}
 
       {/* Interactive Annotations & Images */}
       {pageAnns.map((ann) => {
@@ -342,23 +466,36 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
             style={{
               left: `${ann.x * 100}%`,
               top: `${ann.y * 100}%`,
+              minWidth: ann.w ? `${ann.w * 100}%` : undefined,
+              minHeight: ann.h ? `${ann.h * 100}%` : undefined,
               backgroundColor: ann.coverBg ? '#ffffff' : 'transparent',
             }}
-            className={`absolute z-10 cursor-move rounded px-1 ${
-              isSelected ? 'ring-2 ring-[#00f3ff]' : 'hover:ring-1 hover:ring-[#ff007f]/60'
+            className={`absolute z-10 cursor-move ${
+              isSelected
+                ? 'ring-1 ring-[#00f3ff] shadow-[0_0_6px_rgba(0,243,255,0.35)]'
+                : 'hover:ring-1 hover:ring-[#00f3ff]/40'
             }`}
           >
             <input
               value={ann.text}
+              autoFocus={isSelected}
+              size={Math.max(1, ann.text.length + 1)}
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               onFocus={() => onSelectAnn(ann.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') {
+                  onSelectAnn(null);
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
               onChange={(e) => onUpdateAnn(ann.id, { text: e.target.value })}
               style={{
                 color: ann.color,
                 fontSize: `${ann.fontSize * zoom}px`,
+                lineHeight: 1.15,
               }}
-              className="min-w-[80px] bg-transparent font-bold outline-none"
+              className="w-auto bg-transparent px-0.5 py-0 font-normal outline-none"
             />
             {isSelected && (
               <button
@@ -367,9 +504,9 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                   e.stopPropagation();
                   onDeleteAnn(ann.id);
                 }}
-                className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-1 text-white shadow"
+                className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-0.5 text-white shadow"
               >
-                <Trash2 className="h-3 w-3" />
+                <Trash2 className="h-2.5 w-2.5" />
               </button>
             )}
           </div>
@@ -478,16 +615,23 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     setSelectedIdx(target);
   };
 
-  const handlePlaceText = (originalIndex: number, x: number, y: number) => {
+  const handlePlaceText = (
+    originalIndex: number,
+    x: number,
+    y: number,
+    preset?: { text: string; w?: number; h?: number; fontSize?: number }
+  ) => {
     const ann: PdfAnnotation = {
       id: `txt-${Date.now()}`,
       pageIndex: originalIndex,
       type: 'text',
-      text: '텍스트 입력',
+      text: preset?.text ?? '텍스트 입력',
       x,
       y,
+      w: preset?.w,
+      h: preset?.h,
       coverBg: true,
-      fontSize: 15,
+      fontSize: preset?.fontSize ?? 14,
       color: '#111827',
     };
     updatePdfState(doc.id, pages, [...annotations, ann]);

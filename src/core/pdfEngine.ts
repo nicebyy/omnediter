@@ -171,9 +171,9 @@ export async function applyPdfEdits(
       }
 
       const [r, g, b] = hexToRgbTuple(ann.color);
-      const safeText = ann.text.replace(/[^\x20-\x7E]/g, '?') || 'NOTE';
 
       if (ann.type === 'watermark') {
+        const safeText = ann.text.replace(/[^\x20-\x7E]/g, '?') || 'NOTE';
         page.drawText(safeText, {
           x: width * 0.2,
           y: height * 0.45,
@@ -185,25 +185,55 @@ export async function applyPdfEdits(
         });
       } else {
         const fontSize = ann.fontSize || 14;
-        const px = Math.max(8, Math.min(width - 40, ann.x * width));
-        const py = Math.max(12, Math.min(height - 20, (1 - ann.y) * height - fontSize));
+        const px = Math.max(4, Math.min(width - 20, ann.x * width));
+        const boxH = ann.h ? ann.h * height : fontSize * 1.25;
+        const boxW = ann.w
+          ? Math.max(ann.w * width, ann.text.length * fontSize * 0.65)
+          : Math.max(24, ann.text.length * fontSize * 0.65 + 8);
+        const py = Math.max(4, Math.min(height - boxH, (1 - ann.y) * height - boxH));
+
         if (ann.coverBg) {
-          const boxW = Math.max(60, safeText.length * fontSize * 0.62 + 12);
           page.drawRectangle({
-            x: px - 4,
-            y: py - 4,
-            width: boxW,
-            height: fontSize + 10,
+            x: px - 1,
+            y: py - 1,
+            width: boxW + 2,
+            height: boxH + 2,
             color: rgb(1, 1, 1),
           });
         }
-        page.drawText(safeText, {
-          x: px,
-          y: py,
-          size: fontSize,
-          font,
-          color: rgb(r, g, b),
-        });
+
+        const hasNonAscii = /[^\x20-\x7E]/.test(ann.text);
+        if (hasNonAscii && typeof document !== 'undefined') {
+          const scale = 3;
+          const c = document.createElement('canvas');
+          c.width = Math.max(10, Math.ceil((boxW + 8) * scale));
+          c.height = Math.max(10, Math.ceil((boxH + 6) * scale));
+          const ctx = c.getContext('2d');
+          if (ctx) {
+            ctx.scale(scale, scale);
+            ctx.fillStyle = ann.color || '#111827';
+            ctx.font = `${fontSize}px "Pretendard Variable", "Malgun Gothic", sans-serif`;
+            ctx.textBaseline = 'top';
+            ctx.fillText(ann.text, 0, 2);
+            const { bytes } = await dataUrlToBytes(c.toDataURL('image/png'));
+            const img = await outDoc.embedPng(bytes);
+            page.drawImage(img, {
+              x: px,
+              y: py,
+              width: c.width / scale,
+              height: c.height / scale,
+            });
+          }
+        } else {
+          const safeText = ann.text.replace(/[^\x20-\x7E]/g, '?') || ' ';
+          page.drawText(safeText, {
+            x: px,
+            y: py + 2,
+            size: fontSize,
+            font,
+            color: rgb(r, g, b),
+          });
+        }
       }
     }
   }
