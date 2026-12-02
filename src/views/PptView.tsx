@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Copy,
   Plus,
-  Save,
   Square,
   Trash2,
   Type,
@@ -24,7 +23,7 @@ const SLIDE_THEMES = [
 ];
 
 export const PptView: React.FC<PptViewProps> = ({ doc }) => {
-  const { settings, updatePptData, saveDocument } = useAppStore();
+  const { settings, updatePptData } = useAppStore();
   const lang = settings.language;
 
   const pptData: PptDocumentData = doc.pptData ?? {
@@ -237,13 +236,6 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
             ))}
           </div>
 
-          <button
-            onClick={() => void saveDocument(doc.id, false)}
-            className="inline-flex items-center gap-1 rounded-md border border-[#ffb800]/50 bg-[#ffb800]/15 px-2.5 py-1 text-xs font-semibold text-[#ffb800] hover:bg-[#ffb800]/25"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {translate(lang, 'ppt.exportPptx')}
-          </button>
         </div>
       </div>
 

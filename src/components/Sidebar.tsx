@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, FileCode2, FileText, ListTree, Presentation, Trash2 } from 'lucide-react';
+import { Clock, ListTree, Trash2 } from 'lucide-react';
 import { extractToc } from '../core/markdown';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
@@ -17,9 +17,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
     recentFiles,
     openRecentFile,
     deleteRecentEntry,
-    createNewMarkdown,
-    createNewHwp,
-    createNewPpt,
   } = useAppStore();
 
   if (!settings.sidebarOpen) return null;
@@ -71,7 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
     if (activeDoc.kind === 'pdf') {
       const activeCount = (activeDoc.pdfPages ?? []).filter((p) => !p.deleted).length;
       return (
-        <div className="px-4 text-xs text-[#ff007f] font-mono">
+        <div className="px-4 font-mono text-xs text-[#ff007f]">
           {translate(lang, 'sidebar.pagesCount', { count: activeCount })}
         </div>
       );
@@ -96,7 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
     if (activeDoc.kind === 'pptx') {
       const slides = activeDoc.pptData?.slides ?? [];
       return (
-        <div className="px-4 text-xs text-[#ffb800] font-mono">
+        <div className="px-4 font-mono text-xs text-[#ffb800]">
           {translate(lang, 'sidebar.slidesCount', { count: slides.length })}
         </div>
       );
@@ -107,17 +104,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
 
   return (
     <aside className="no-print fixed top-12 bottom-7 left-0 z-30 flex w-64 flex-col border-r border-[#00f3ff]/20 bg-[#0a0f1d]/95 backdrop-blur-md">
-      {/* Outline Section */}
       <div className="flex-1 overflow-y-auto py-4">
-        <div className="mb-2 flex items-center gap-2 px-4 text-[11px] font-bold tracking-widest text-[#00f3ff] uppercase font-mono">
+        <div className="mb-2 flex items-center gap-2 px-4 font-mono text-[11px] font-bold tracking-widest text-[#00f3ff] uppercase">
           <ListTree className="h-3.5 w-3.5" />
           {translate(lang, 'sidebar.outline')}
         </div>
         {renderOutline()}
 
-        {/* Recent Files Section */}
         <div className="mt-6 border-t border-slate-800/80 pt-4">
-          <div className="mb-2 flex items-center gap-2 px-4 text-[11px] font-bold tracking-widest text-slate-400 uppercase font-mono">
+          <div className="mb-2 flex items-center gap-2 px-4 font-mono text-[11px] font-bold tracking-widest text-slate-400 uppercase">
             <Clock className="h-3.5 w-3.5 text-[#ff007f]" />
             {translate(lang, 'sidebar.recentFiles')}
           </div>
@@ -164,36 +159,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
               })}
             </div>
           )}
-        </div>
-      </div>
-
-      {/* Quick Create Footer */}
-      <div className="border-t border-slate-800/80 p-3">
-        <div className="mb-2 text-[10px] font-mono tracking-wider text-slate-500 uppercase">
-          {translate(lang, 'sidebar.quickCreate')}
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            onClick={createNewMarkdown}
-            className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-[#05070e] py-2 text-[10px] text-slate-300 transition hover:border-[#00f3ff]/50 hover:text-[#00f3ff]"
-          >
-            <FileCode2 className="h-3.5 w-3.5" />
-            MD
-          </button>
-          <button
-            onClick={createNewHwp}
-            className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-[#05070e] py-2 text-[10px] text-slate-300 transition hover:border-[#00ff9d]/50 hover:text-[#00ff9d]"
-          >
-            <FileText className="h-3.5 w-3.5" />
-            HWPX
-          </button>
-          <button
-            onClick={createNewPpt}
-            className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-[#05070e] py-2 text-[10px] text-slate-300 transition hover:border-[#ffb800]/50 hover:text-[#ffb800]"
-          >
-            <Presentation className="h-3.5 w-3.5" />
-            PPTX
-          </button>
         </div>
       </div>
     </aside>

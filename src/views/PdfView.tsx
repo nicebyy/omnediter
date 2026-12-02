@@ -7,10 +7,8 @@ import {
   Droplets,
   FileOutput,
   Files,
-  Printer,
   RotateCcw,
   RotateCw,
-  Save,
   Trash2,
   Type,
   Undo2,
@@ -25,6 +23,7 @@ import {
 } from '../core/pdfEngine';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
+import { downloadDataInBrowser, pickFilesInBrowser } from '../utils/filePicker';
 import type { OpenDocument, PdfAnnotation, PdfPageMeta } from '../types/document';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -34,8 +33,7 @@ interface PdfViewProps {
 }
 
 export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
-  const { settings, updatePdfState, saveDocument, showToast, printActiveDocument } =
-    useAppStore();
+  const { settings, updatePdfState, showToast } = useAppStore();
   const lang = settings.language;
 
   const pages = doc.pdfPages ?? [];
@@ -74,6 +72,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   useEffect(() => {
     if (!pdfProxy || !activePage || !mainCanvasRef.current) return;
     let cancelled = false;
+    let renderTask: pdfjsLib.RenderTask | null = null;
 
     const render = async () => {
       const page = await pdfProxy.getPage(activePage.originalIndex + 1);
@@ -92,12 +91,18 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
       canvas.width = viewport.width;
       canvas.height = viewport.height;
 
-      await page.render({ canvasContext: ctx, viewport }).promise;
+      renderTask = page.render({ canvasContext: ctx, viewport });
+      try {
+        await renderTask.promise;
+      } catch {
+        // Ignore cancellation errors when switching pages/zooming rapidly
+      }
     };
 
     void render();
     return () => {
       cancelled = true;
+      renderTask?.cancel();
     };
   }, [pdfProxy, activePage, zoom]);
 
@@ -174,16 +179,9 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     if (window.omniAPI) {
       const res = await window.omniAPI.openMultiplePdfDialog();
       if (res.canceled || res.files.length === 0) return;
-      extraBuffers = res.files.map((f) => f.data);
+      extraBuffers = res.files.map((f) => new Uint8Array(f.data));
     } else {
-      const files = await new Promise<File[]>((resolve) => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = '.pdf';
-        input.multiple = true;
-        input.onchange = () => resolve(Array.from(input.files ?? []));
-        input.click();
-      });
+      const files = await pickFilesInBrowser('.pdf', true);
       if (files.length === 0) return;
       extraBuffers = await Promise.all(
         files.map(async (f) => new Uint8Array(await f.arrayBuffer()))
@@ -227,13 +225,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
         extracted
       );
     } else {
-      const blob = new Blob([extracted as BlobPart], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = defaultName;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadDataInBrowser(extracted, defaultName, 'application/pdf');
     }
   };
 
@@ -364,22 +356,6 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
           </div>
-
-          <button
-            onClick={() => void saveDocument(doc.id, false)}
-            className="inline-flex items-center gap-1 rounded-md border border-[#00ff9d]/50 bg-[#00ff9d]/15 px-2.5 py-1 text-xs font-semibold text-[#00ff9d] hover:bg-[#00ff9d]/25"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {translate(lang, 'common.save')}
-          </button>
-
-          <button
-            onClick={() => void printActiveDocument()}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0c1322] px-2.5 py-1 text-xs text-slate-200 hover:border-[#00f3ff]"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            {translate(lang, 'common.print')}
-          </button>
         </div>
       </div>
 

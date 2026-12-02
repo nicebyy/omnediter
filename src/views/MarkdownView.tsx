@@ -63,6 +63,8 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
   const viewRef = useRef<EditorView | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const [syncScroll, setSyncScroll] = useState(true);
+  const syncScrollRef = useRef(syncScroll);
+  syncScrollRef.current = syncScroll;
 
   const text = doc.markdownText ?? '';
   const stats = useMemo(() => computeMarkdownStats(text), [text]);
@@ -98,7 +100,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
 
     const scroller = view.scrollDOM;
     const handleScroll = () => {
-      if (!syncScroll || !previewRef.current) return;
+      if (!syncScrollRef.current || !previewRef.current) return;
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
       if (maxScroll <= 0) return;
       const ratio = scroller.scrollTop / maxScroll;

@@ -5,6 +5,7 @@ import { createDefaultHwpDocument, exportHwpxBuffer, parseHwpBuffer } from '../c
 import { applyPdfEdits, inspectPdfPages, mergePdfBuffers } from '../core/pdfEngine';
 import { createDefaultPptDocument, exportPptxBuffer, parsePptxBuffer } from '../core/pptEngine';
 import { detectDocumentKind } from '../utils/fileType';
+import { downloadDataInBrowser, pickFilesInBrowser } from '../utils/filePicker';
 import {
   clearLocalDraft,
   loadRecentFiles,
@@ -382,16 +383,11 @@ export const useAppStore = create<AppState>((set, get) => {
           }
           return;
         }
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = '.md,.markdown,.txt,.pdf,.hwp,.hwpx,.pptx';
-        input.onchange = async () => {
-          const file = input.files?.[0];
-          if (!file) return;
-          const buf = new Uint8Array(await file.arrayBuffer());
-          await get().openFromBytes(file.name, null, buf);
-        };
-        input.click();
+        const files = await pickFilesInBrowser('.md,.markdown,.txt,.pdf,.hwp,.hwpx,.pptx', false);
+        const file = files[0];
+        if (!file) return;
+        const buf = new Uint8Array(await file.arrayBuffer());
+        await get().openFromBytes(file.name, null, buf);
       } catch (err) {
         get().showToast(
           err instanceof Error ? err.message : '파일 열기 중 오류가 발생했습니다.'
@@ -422,16 +418,9 @@ export const useAppStore = create<AppState>((set, get) => {
       if (window.omniAPI) {
         const res = await window.omniAPI.openMultiplePdfDialog();
         if (res.canceled || res.files.length === 0) return;
-        buffers = res.files.map((f) => f.data);
+        buffers = res.files.map((f) => new Uint8Array(f.data));
       } else {
-        const files = await new Promise<File[]>((resolve) => {
-          const input = document.createElement('input');
-          input.type = 'file';
-          input.accept = '.pdf';
-          input.multiple = true;
-          input.onchange = () => resolve(Array.from(input.files ?? []));
-          input.click();
-        });
+        const files = await pickFilesInBrowser('.pdf', true);
         if (files.length === 0) return;
         buffers = await Promise.all(
           files.map(async (f) => new Uint8Array(await f.arrayBuffer()))
@@ -595,17 +584,7 @@ export const useAppStore = create<AppState>((set, get) => {
           return true;
         }
 
-        // Browser fallback download
-        const blob =
-          typeof payload === 'string'
-            ? new Blob([payload], { type: 'text/plain;charset=utf-8' })
-            : new Blob([payload as BlobPart], { type: 'application/octet-stream' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = doc.name;
-        a.click();
-        URL.revokeObjectURL(url);
+        downloadDataInBrowser(payload, doc.name);
         set((s) => ({
           documents: s.documents.map((d) =>
             d.id === docId

@@ -10,7 +10,6 @@ import {
   Pilcrow,
   Plus,
   Quote,
-  Save,
   Table,
   Trash2,
 } from 'lucide-react';
@@ -24,7 +23,7 @@ interface HwpViewProps {
 }
 
 export const HwpView: React.FC<HwpViewProps> = ({ doc }) => {
-  const { settings, updateHwpData, saveDocument, openFromBytes } = useAppStore();
+  const { settings, updateHwpData, openFromBytes } = useAppStore();
   const lang = settings.language;
 
   const hwpData: HwpDocumentData = doc.hwpData ?? {
@@ -128,13 +127,6 @@ export const HwpView: React.FC<HwpViewProps> = ({ doc }) => {
           >
             <FileDown className="h-3.5 w-3.5" />
             {translate(lang, 'hwp.exportMd')}
-          </button>
-          <button
-            onClick={() => void saveDocument(doc.id, false)}
-            className="inline-flex items-center gap-1 rounded-md border border-[#00ff9d]/50 bg-[#00ff9d]/15 px-2.5 py-1 text-xs font-semibold text-[#00ff9d] hover:bg-[#00ff9d]/25"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {translate(lang, 'hwp.exportHwpx')}
           </button>
         </div>
       </div>

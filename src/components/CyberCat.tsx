@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const MEOW_LINES = ['NYA//NET', '0xCAT', 'PURR.EXE', 'MEOW_OS', 'CYBER_PAW'];
 
 export const CyberCat: React.FC = () => {
-  const [pos, setPos] = useState({ x: 82, y: 78 }); // percentage of viewport
+  const [pos, setPos] = useState({ x: 82, y: 78 });
   const [facingRight, setFacingRight] = useState(true);
   const [speech, setSpeech] = useState<string | null>(null);
+  const speechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const moveCat = () => {
@@ -18,13 +19,17 @@ export const CyberCat: React.FC = () => {
     };
 
     const timer = setInterval(moveCat, 4800);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (speechTimerRef.current) clearTimeout(speechTimerRef.current);
+    };
   }, []);
 
   const handlePet = () => {
     const line = MEOW_LINES[Math.floor(Math.random() * MEOW_LINES.length)];
     setSpeech(line);
-    setTimeout(() => setSpeech(null), 1600);
+    if (speechTimerRef.current) clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = setTimeout(() => setSpeech(null), 1600);
   };
 
   return (

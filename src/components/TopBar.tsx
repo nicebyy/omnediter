@@ -1,24 +1,18 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
-  FileCode2,
   FileDown,
   FilePlus2,
-  FileText,
-  Files,
-  FolderOpen,
-  Layers,
   Loader2,
   Maximize2,
   Minus,
   PanelLeft,
-  Presentation,
   Printer,
   Save,
   X,
 } from 'lucide-react';
+import { AllInOneMenu } from './AllInOneMenu';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
 import { getKindBadge } from '../utils/fileType';
@@ -31,18 +25,12 @@ export const TopBar: React.FC = () => {
     setActiveDoc,
     closeDocument,
     toggleSidebar,
-    openFileViaDialog,
-    createNewMarkdown,
-    createNewHwp,
-    createNewPpt,
-    mergePdfsViaDialog,
     saveDocument,
     printActiveDocument,
     exportActiveAsPdf,
     toggleAutosave,
   } = useAppStore();
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const lang = settings.language;
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
 
@@ -78,6 +66,16 @@ export const TopBar: React.FC = () => {
         {translate(lang, 'topbar.statusSaved')}
       </span>
     );
+  };
+
+  const handleToggleFullscreen = () => {
+    if (window.omniAPI) {
+      window.omniAPI.windowMaximize();
+    } else if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.();
+    } else {
+      void document.exitFullscreen?.();
+    }
   };
 
   return (
@@ -182,7 +180,7 @@ export const TopBar: React.FC = () => {
         })}
       </div>
 
-      {/* Right Toolbar */}
+      {/* Right Toolbar + Always-Visible Window Controls */}
       <div className="titlebar-no-drag flex items-center gap-1.5">
         {renderSaveBadge()}
 
@@ -199,76 +197,9 @@ export const TopBar: React.FC = () => {
             : translate(lang, 'topbar.autosaveOff')}
         </button>
 
-        {/* Single All-in-One Launcher Button */}
-        <div className="relative">
-          <button
-            onClick={() => setMenuOpen((v) => !v)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#00f3ff]/50 bg-[#0c1322] px-3 font-['Orbitron'] text-[11px] font-bold tracking-wider text-[#00f3ff] transition hover:border-[#00f3ff] hover:bg-[#00f3ff]/15"
-          >
-            <Layers className="h-3.5 w-3.5 text-[#ff007f]" />
-            <span>ALL-IN-ONE</span>
-            <ChevronDown className="h-3 w-3" />
-          </button>
-
-          {menuOpen && (
-            <div className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-1.5 shadow-[0_0_25px_rgba(0,243,255,0.2)] backdrop-blur-md">
-              <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  void openFileViaDialog();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
-              >
-                <FolderOpen className="h-3.5 w-3.5 text-[#00f3ff]" />
-                {translate(lang, 'topbar.openFile')}
-              </button>
-              <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  void mergePdfsViaDialog();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-[#ff007f]/15 hover:text-[#ff007f]"
-              >
-                <Files className="h-3.5 w-3.5 text-[#ff007f]" />
-                {translate(lang, 'topbar.mergePdf')}
-              </button>
-              <div className="my-1 h-px bg-slate-800" />
-              <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  createNewMarkdown();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-300 hover:bg-[#00f3ff]/10 hover:text-[#00f3ff]"
-              >
-                <FileCode2 className="h-3.5 w-3.5 text-[#00f3ff]" />
-                {translate(lang, 'topbar.newMd')}
-              </button>
-              <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  createNewHwp();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-300 hover:bg-[#00ff9d]/10 hover:text-[#00ff9d]"
-              >
-                <FileText className="h-3.5 w-3.5 text-[#00ff9d]" />
-                {translate(lang, 'topbar.newHwp')}
-              </button>
-              <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  createNewPpt();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-300 hover:bg-[#ffb800]/10 hover:text-[#ffb800]"
-              >
-                <Presentation className="h-3.5 w-3.5 text-[#ffb800]" />
-                {translate(lang, 'topbar.newPpt')}
-              </button>
-            </div>
-          )}
-        </div>
-
         {activeDoc && (
           <>
+            <AllInOneMenu variant="compact" />
             <div className="mx-0.5 h-5 w-px bg-slate-800" />
             <button
               onClick={() => void saveDocument(activeDoc.id, false)}
@@ -301,29 +232,33 @@ export const TopBar: React.FC = () => {
           </>
         )}
 
-        {/* Electron Window Controls */}
-        {window.omniAPI && (
-          <div className="ml-1 flex items-center gap-1 border-l border-slate-800 pl-2">
-            <button
-              onClick={() => window.omniAPI?.windowMinimize()}
-              className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => window.omniAPI?.windowMaximize()}
-              className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => window.omniAPI?.windowClose()}
-              className="grid h-7 w-7 place-items-center rounded text-slate-400 hover:bg-[#ff007f]/25 hover:text-[#ff007f]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
+        {/* Top-Right Window Controls (Minimize, Maximize, Close) */}
+        <div className="ml-1 flex items-center gap-1 border-l border-slate-800 pl-2">
+          <button
+            type="button"
+            onClick={() => window.omniAPI?.windowMinimize()}
+            aria-label="Minimize"
+            className="grid h-7 w-7 place-items-center rounded text-slate-400 transition hover:bg-slate-800 hover:text-[#00f3ff]"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleFullscreen}
+            aria-label="Maximize"
+            className="grid h-7 w-7 place-items-center rounded text-slate-400 transition hover:bg-slate-800 hover:text-[#00f3ff]"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => (window.omniAPI ? window.omniAPI.windowClose() : window.close())}
+            aria-label="Close"
+            className="grid h-7 w-7 place-items-center rounded text-slate-400 transition hover:bg-[#ff007f]/25 hover:text-[#ff007f]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </header>
   );
