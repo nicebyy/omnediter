@@ -268,7 +268,12 @@ export const TopBar: React.FC = () => {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  closeDocument(doc.id);
+                  if (
+                    !doc.isDirty ||
+                    window.confirm(`"${doc.name}" 저장하지 않은 변경사항을 닫을까요?`)
+                  ) {
+                    closeDocument(doc.id);
+                  }
                 }}
                 className="ml-auto rounded p-0.5 text-slate-500 opacity-60 hover:bg-[#ff007f]/20 hover:text-[#ff007f] group-hover:opacity-100"
                 title={translate(lang, 'common.close')}

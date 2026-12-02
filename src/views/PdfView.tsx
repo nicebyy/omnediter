@@ -399,6 +399,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   const annotations = doc.pdfAnnotations ?? [];
 
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [pageJumpInput, setPageJumpInput] = useState('1');
   const [editTool, setEditTool] = useState<PdfEditTool>('select');
   const [selectedAnnId, setSelectedAnnId] = useState<string | null>(null);
   const [watermarkOpen, setWatermarkOpen] = useState(false);
@@ -406,6 +407,22 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   const [pdfProxy, setPdfProxy] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
 
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const watermarkRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setPageJumpInput(String(selectedIdx + 1));
+  }, [selectedIdx]);
+
+  useEffect(() => {
+    if (!watermarkOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (watermarkRef.current && !watermarkRef.current.contains(e.target as Node)) {
+        setWatermarkOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [watermarkOpen]);
 
   useEffect(() => {
     setPdfEditing(editTool === 'text' || selectedAnnId !== null);
@@ -658,7 +675,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
             이미지 삽입
           </button>
 
-          <div className="relative">
+          <div ref={watermarkRef} className="relative">
             <button
               onClick={() => setWatermarkOpen((v) => !v)}
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition ${
@@ -826,6 +843,22 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
             </div>
           )}
 
+          <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#05070e] px-2 py-0.5 font-mono text-xs text-slate-400">
+            <input
+              value={pageJumpInput}
+              onChange={(e) => setPageJumpInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const num = parseInt(pageJumpInput, 10);
+                  if (!Number.isNaN(num) && num >= 1 && num <= pages.length) {
+                    scrollToPage(num - 1);
+                  }
+                }
+              }}
+              className="w-8 bg-transparent text-center text-[#00f3ff] outline-none"
+            />
+            <span>/ {pages.length}</span>
+          </div>
         </div>
       </div>
 

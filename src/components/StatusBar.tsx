@@ -3,7 +3,8 @@ import { Globe } from 'lucide-react';
 import { useAppStore } from '../storage/appStore';
 
 export const StatusBar: React.FC = () => {
-  const { documents, activeDocId, settings, setLanguage } = useAppStore();
+  const { documents, activeDocId, zoom, setZoom, settings, setLanguage } =
+    useAppStore();
   const lang = settings.language;
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
 
@@ -21,13 +22,25 @@ export const StatusBar: React.FC = () => {
         )}
       </div>
 
-      <button
-        onClick={() => setLanguage(lang === 'ko' ? 'en' : 'ko')}
-        className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0a0f1d] px-2 py-0.5 text-[10px] text-[#00f3ff] hover:border-[#00f3ff]/50"
-      >
-        <Globe className="h-3 w-3" />
-        {lang.toUpperCase()}
-      </button>
+      <div className="flex items-center gap-2">
+        {zoom !== 1 && (
+          <button
+            type="button"
+            onClick={() => setZoom(1)}
+            title="Ctrl+0"
+            className="rounded border border-[#00f3ff]/30 bg-[#00f3ff]/10 px-1.5 py-0.5 text-[10px] text-[#00f3ff] hover:bg-[#00f3ff]/20"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+        )}
+        <button
+          onClick={() => setLanguage(lang === 'ko' ? 'en' : 'ko')}
+          className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#0a0f1d] px-2 py-0.5 text-[10px] text-[#00f3ff] hover:border-[#00f3ff]/50"
+        >
+          <Globe className="h-3 w-3" />
+          {lang.toUpperCase()}
+        </button>
+      </div>
     </footer>
   );
 };

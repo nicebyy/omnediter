@@ -62,6 +62,15 @@ function createWindow() {
     void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
 
+  mainWindow.webContents.on('did-finish-load', () => {
+    const fileArg = process.argv.find((arg) =>
+      /\.(md|markdown|txt|pdf|hwp|hwpx|pptx)$/i.test(arg)
+    );
+    if (fileArg) {
+      mainWindow?.webContents.send('omni:on-file-opened-from-os', fileArg);
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });

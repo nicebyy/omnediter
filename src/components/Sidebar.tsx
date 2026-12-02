@@ -48,6 +48,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
             <button
               key={`${item.id}-${item.line}`}
               onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent('omni:md-jump-line', { detail: { line: item.line } })
+                );
                 if (onSelectOutlineLine) {
                   onSelectOutlineLine(item.id);
                 } else {

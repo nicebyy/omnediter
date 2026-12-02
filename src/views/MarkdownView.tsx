@@ -133,6 +133,22 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
     }
   }, [doc.markdownText]);
 
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const lineNum = (e as CustomEvent<{ line: number }>).detail?.line;
+      const view = viewRef.current;
+      if (!view || typeof lineNum !== 'number') return;
+      const safeLine = Math.max(1, Math.min(view.state.doc.lines, lineNum));
+      const lineInfo = view.state.doc.line(safeLine);
+      view.dispatch({
+        selection: { anchor: lineInfo.from },
+        effects: EditorView.scrollIntoView(lineInfo.from, { y: 'start' }),
+      });
+    };
+    window.addEventListener('omni:md-jump-line', onJump);
+    return () => window.removeEventListener('omni:md-jump-line', onJump);
+  }, []);
+
   const insertSnippet = (before: string, after = '') => {
     const view = viewRef.current;
     if (!view) return;

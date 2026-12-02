@@ -22,8 +22,12 @@ export const App: React.FC = () => {
     settings,
     toastMessage,
     setZoom,
+    setActiveDoc,
+    closeDocument,
+    toggleSidebar,
     openFromBytes,
     openFileViaDialog,
+    openRecentFile,
     saveDocument,
     printActiveDocument,
   } = useAppStore();
@@ -41,14 +45,28 @@ export const App: React.FC = () => {
       !(activeDoc.kind === 'pdf' && !pdfEditing)
   );
 
-  // Close Replace row if document switches to view-only mode
   useEffect(() => {
     if (!canReplace && showReplace) {
       setShowReplace(false);
     }
   }, [canReplace, showReplace]);
 
-  // Global keyboard shortcuts (Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+F, Ctrl+R)
+  // Listen for files opened directly from OS / CLI
+  useEffect(() => {
+    if (!window.omniAPI?.onFileOpenedFromOS) return;
+    return window.omniAPI.onFileOpenedFromOS((filePath) => {
+      void openRecentFile(filePath);
+    });
+  }, [openRecentFile]);
+
+  const triggerZoomHud = (nextZoom: number) => {
+    setZoom(nextZoom);
+    setZoomHudVisible(true);
+    if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
+    zoomTimerRef.current = setTimeout(() => setZoomHudVisible(false), 1400);
+  };
+
+  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -63,6 +81,26 @@ export const App: React.FC = () => {
       } else if (key === 'p') {
         e.preventDefault();
         void printActiveDocument();
+      } else if (key === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+      } else if (key === '0') {
+        e.preventDefault();
+        triggerZoomHud(1);
+      } else if (key === 'w') {
+        e.preventDefault();
+        if (activeDoc) {
+          if (!activeDoc.isDirty || window.confirm(`"${activeDoc.name}" 저장하지 않은 변경사항을 닫을까요?`)) {
+            closeDocument(activeDoc.id);
+          }
+        }
+      } else if (e.key === 'Tab' && documents.length > 1 && activeDocId) {
+        e.preventDefault();
+        const idx = documents.findIndex((d) => d.id === activeDocId);
+        const nextIdx = e.shiftKey
+          ? (idx - 1 + documents.length) % documents.length
+          : (idx + 1) % documents.length;
+        setActiveDoc(documents[nextIdx].id);
       } else if (key === 'f') {
         e.preventDefault();
         if (activeDocId) {
@@ -80,7 +118,18 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDocId, canReplace, openFileViaDialog, printActiveDocument, saveDocument]);
+  }, [
+    activeDoc,
+    activeDocId,
+    canReplace,
+    closeDocument,
+    documents,
+    openFileViaDialog,
+    printActiveDocument,
+    saveDocument,
+    setActiveDoc,
+    toggleSidebar,
+  ]);
 
   // Global Ctrl + Mouse Wheel Zoom with transient top-right HUD
   useEffect(() => {
@@ -89,10 +138,7 @@ export const App: React.FC = () => {
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
       const current = useAppStore.getState().zoom;
-      setZoom(current + delta);
-      setZoomHudVisible(true);
-      if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
-      zoomTimerRef.current = setTimeout(() => setZoomHudVisible(false), 1400);
+      triggerZoomHud(current + delta);
     };
 
     window.addEventListener('wheel', onWheel, { passive: false });
@@ -100,7 +146,7 @@ export const App: React.FC = () => {
       window.removeEventListener('wheel', onWheel);
       if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
     };
-  }, [setZoom]);
+  }, []);
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
