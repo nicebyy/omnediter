@@ -1,5 +1,11 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PdfAnnotation, PdfPageMeta } from '../types/document';
+
+if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+}
 
 function hexToRgbTuple(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -16,21 +22,48 @@ function hexToRgbTuple(hex: string): [number, number, number] {
 
 /**
  * Inspect PDF bytes and extract page metadata for the editor/organizer.
+ * Falls back to pdfjs-dist when pdf-lib encounters non-standard/encrypted XRef structures.
  */
 export async function inspectPdfPages(bytes: Uint8Array): Promise<PdfPageMeta[]> {
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  return doc.getPages().map((page, index) => {
-    const { width, height } = page.getSize();
-    const rot = page.getRotation().angle % 360;
-    return {
-      id: `pdf-page-${index}-${Math.random().toString(36).slice(2, 7)}`,
-      originalIndex: index,
-      rotation: rot < 0 ? rot + 360 : rot,
-      deleted: false,
-      width,
-      height,
-    };
-  });
+  try {
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    return doc.getPages().map((page, index) => {
+      const { width, height } = page.getSize();
+      const rot = page.getRotation().angle % 360;
+      return {
+        id: `pdf-page-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        originalIndex: index,
+        rotation: rot < 0 ? rot + 360 : rot,
+        deleted: false,
+        width,
+        height,
+      };
+    });
+  } catch {
+    const task = pdfjsLib.getDocument({
+      data: new Uint8Array(bytes),
+    });
+    const proxy = await task.promise;
+    try {
+      const pages: PdfPageMeta[] = [];
+      for (let i = 0; i < proxy.numPages; i++) {
+        const page = await proxy.getPage(i + 1);
+        const vp = page.getViewport({ scale: 1 });
+        const rot = (page.rotate ?? 0) % 360;
+        pages.push({
+          id: `pdf-page-${i}-${Math.random().toString(36).slice(2, 7)}`,
+          originalIndex: i,
+          rotation: rot < 0 ? rot + 360 : rot,
+          deleted: false,
+          width: vp.width,
+          height: vp.height,
+        });
+      }
+      return pages;
+    } finally {
+      await task.destroy();
+    }
+  }
 }
 
 /**
