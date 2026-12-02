@@ -133,7 +133,7 @@ export const App: React.FC = () => {
 
       {/* Transient Top-Right Zoom HUD (visible only while zooming) */}
       {zoomHudVisible && (
-        <div className="no-print fixed top-14 right-6 z-50 rounded-lg border border-[#00f3ff]/60 bg-[#0a0f1d]/95 px-3 py-1.5 font-mono text-xs font-bold text-[#00f3ff] shadow-[0_0_18px_rgba(0,243,255,0.3)] backdrop-blur-md">
+        <div className="no-print fixed top-28 right-6 z-50 rounded-lg border border-[#00f3ff]/60 bg-[#0a0f1d]/95 px-3 py-1.5 font-mono text-xs font-bold text-[#00f3ff] shadow-[0_0_18px_rgba(0,243,255,0.3)] backdrop-blur-md">
           {Math.round(zoom * 100)}%
         </div>
       )}

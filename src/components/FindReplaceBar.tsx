@@ -197,7 +197,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
       onKeyDown={(e) => {
         if (e.key === 'Escape') onClose();
       }}
-      className="no-print fixed top-14 right-6 z-50 w-80 rounded-xl border border-[#00f3ff]/50 bg-[#0a0f1d]/98 p-3 shadow-[0_0_28px_rgba(0,243,255,0.25)] backdrop-blur-md"
+      className="no-print fixed top-28 right-6 z-50 w-80 rounded-xl border border-[#00f3ff]/50 bg-[#0a0f1d]/98 p-3 shadow-[0_0_28px_rgba(0,243,255,0.25)] backdrop-blur-md"
     >
       {/* Find Row */}
       <div className="flex items-center gap-1.5">

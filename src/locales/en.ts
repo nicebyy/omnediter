@@ -77,7 +77,7 @@ export const en = {
     pageLabel: 'Page {num}',
     zoomIn: 'Zoom In',
     zoomOut: 'Zoom Out',
-    watermarkPlaceholder: 'e.g., CONFIDENTIAL',
+    watermarkPlaceholder: 'Watermark',
     annotationPlaceholder: 'Enter annotation text...',
     mergeSuccess: 'Successfully merged {count} PDF documents.',
     emptyPdfError: 'At least 1 active page is required to save.',

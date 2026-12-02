@@ -77,7 +77,7 @@ export const ko = {
     pageLabel: '{num} 페이지',
     zoomIn: '확대',
     zoomOut: '축소',
-    watermarkPlaceholder: '예: CONFIDENTIAL / 대외비',
+    watermarkPlaceholder: '워터마크',
     annotationPlaceholder: '삽입할 텍스트 입력...',
     mergeSuccess: 'PDF {count}개 문서를 성공적으로 병합했습니다.',
     emptyPdfError: '유효한 페이지가 1개 이상 있어야 저장할 수 있습니다.',
