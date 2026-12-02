@@ -238,6 +238,8 @@ export function exportHwpAsMarkdown(doc: HwpDocumentData): string {
       lines.push(`## ${block.text}`, '');
     } else if (block.type === 'quote') {
       lines.push(`> ${block.text}`, '');
+    } else if (block.type === 'image' && block.imageDataUrl) {
+      lines.push(`![${block.text || 'image'}](${block.imageDataUrl})`, '');
     } else if (block.type === 'table' && block.rows && block.rows.length > 0) {
       const header = block.rows[0];
       lines.push(`| ${header.join(' | ')} |`);

@@ -7,6 +7,8 @@ import {
   Droplets,
   FileOutput,
   Files,
+  ImagePlus,
+  MousePointer2,
   RotateCcw,
   RotateCw,
   Trash2,
@@ -23,7 +25,7 @@ import {
 } from '../core/pdfEngine';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
-import { downloadDataInBrowser, pickFilesInBrowser } from '../utils/filePicker';
+import { pickFilesInBrowser, pickImageAsDataUrl } from '../utils/filePicker';
 import type { OpenDocument, PdfAnnotation, PdfPageMeta } from '../types/document';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -31,6 +33,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 interface PdfViewProps {
   doc: OpenDocument;
 }
+
+type PdfEditTool = 'select' | 'text';
 
 interface PdfThumbnailProps {
   pdfProxy: pdfjsLib.PDFDocumentProxy | null;
@@ -77,8 +81,7 @@ const PdfThumbnail: React.FC<PdfThumbnailProps> = ({
       if (cancelled) return;
 
       const baseVp = page.getViewport({ scale: 1, rotation });
-      const targetWidth = 112;
-      const scale = targetWidth / baseVp.width;
+      const scale = 112 / baseVp.width;
       const viewport = page.getViewport({ scale, rotation });
 
       const canvas = canvasRef.current;
@@ -109,7 +112,259 @@ const PdfThumbnail: React.FC<PdfThumbnailProps> = ({
       ref={hostRef}
       className="flex min-h-[110px] w-full items-center justify-center overflow-hidden rounded border border-slate-700/80 bg-white/95"
     >
-      <canvas ref={canvasRef} className="block max-w-full h-auto" />
+      <canvas ref={canvasRef} className="block h-auto max-w-full" />
+    </div>
+  );
+};
+
+interface PdfPageCanvasProps {
+  pdfProxy: pdfjsLib.PDFDocumentProxy | null;
+  pageMeta: PdfPageMeta;
+  zoom: number;
+  editTool: PdfEditTool;
+  annotations: PdfAnnotation[];
+  selectedAnnId: string | null;
+  onSelectAnn: (id: string | null) => void;
+  onPlaceText: (originalIndex: number, x: number, y: number) => void;
+  onUpdateAnn: (id: string, patch: Partial<PdfAnnotation>) => void;
+  onDeleteAnn: (id: string) => void;
+  onVisible: () => void;
+  registerRef: (el: HTMLDivElement | null) => void;
+}
+
+const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
+  pdfProxy,
+  pageMeta,
+  zoom,
+  editTool,
+  annotations,
+  selectedAnnId,
+  onSelectAnn,
+  onPlaceText,
+  onUpdateAnn,
+  onDeleteAnn,
+  onVisible,
+  registerRef,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setInView(true);
+            if (entry.intersectionRatio >= 0.45) {
+              onVisible();
+            }
+          }
+        }
+      },
+      { rootMargin: '250px', threshold: [0.05, 0.45] }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onVisible]);
+
+  useEffect(() => {
+    if (!inView || !pdfProxy || !canvasRef.current) return;
+    let cancelled = false;
+    let renderTask: pdfjsLib.RenderTask | null = null;
+
+    const renderPage = async () => {
+      const page = await pdfProxy.getPage(pageMeta.originalIndex + 1);
+      if (cancelled) return;
+
+      const viewport = page.getViewport({
+        scale: zoom,
+        rotation: pageMeta.rotation,
+      });
+
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+
+      renderTask = page.render({ canvasContext: ctx, viewport });
+      try {
+        await renderTask.promise;
+      } catch {
+        // Ignore cancellation
+      }
+    };
+
+    void renderPage();
+    return () => {
+      cancelled = true;
+      renderTask?.cancel();
+    };
+  }, [inView, pdfProxy, pageMeta.originalIndex, pageMeta.rotation, zoom]);
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (editTool !== 'text' || !containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = Math.max(0.02, Math.min(0.85, (e.clientX - rect.left) / rect.width));
+    const y = Math.max(0.02, Math.min(0.92, (e.clientY - rect.top) / rect.height));
+    onPlaceText(pageMeta.originalIndex, x, y);
+  };
+
+  const startDrag = (e: React.PointerEvent, ann: PdfAnnotation) => {
+    e.stopPropagation();
+    onSelectAnn(ann.id);
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = ann.x;
+    const origY = ann.y;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startX) / rect.width;
+      const dy = (ev.clientY - startY) / rect.height;
+      onUpdateAnn(ann.id, {
+        x: Math.max(0, Math.min(0.95, origX + dx)),
+        y: Math.max(0, Math.min(0.95, origY + dy)),
+      });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const pageAnns = annotations.filter((a) => a.pageIndex === pageMeta.originalIndex);
+
+  return (
+    <div
+      ref={(el) => {
+        containerRef.current = el;
+        registerRef(el);
+      }}
+      onClick={handleCanvasClick}
+      className={`relative mx-auto mb-6 inline-block border border-[#00f3ff]/30 bg-white shadow-[0_0_35px_rgba(0,0,0,0.7)] ${
+        editTool === 'text' ? 'cursor-crosshair' : 'cursor-default'
+      }`}
+    >
+      <canvas ref={canvasRef} className="block" />
+
+      {/* Interactive Annotations & Images */}
+      {pageAnns.map((ann) => {
+        const isSelected = ann.id === selectedAnnId;
+        if (ann.type === 'watermark') {
+          return (
+            <div
+              key={ann.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectAnn(ann.id);
+              }}
+              className="pointer-events-auto absolute inset-0 flex items-center justify-center"
+            >
+              <span className="-rotate-35 select-none text-4xl font-bold tracking-widest text-[#00f3ff]/35">
+                {ann.text}
+              </span>
+            </div>
+          );
+        }
+
+        if (ann.type === 'image' && ann.imageDataUrl) {
+          return (
+            <div
+              key={ann.id}
+              onPointerDown={(e) => startDrag(e, ann)}
+              style={{
+                left: `${ann.x * 100}%`,
+                top: `${ann.y * 100}%`,
+                width: `${(ann.w ?? 0.25) * 100}%`,
+                height: `${(ann.h ?? 0.2) * 100}%`,
+              }}
+              className={`absolute cursor-move select-none ${
+                isSelected ? 'ring-2 ring-[#ff007f]' : 'hover:ring-1 hover:ring-[#00f3ff]'
+              }`}
+            >
+              <img
+                src={ann.imageDataUrl}
+                alt=""
+                draggable={false}
+                className="h-full w-full object-contain"
+              />
+              {isSelected && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteAnn(ann.id);
+                  }}
+                  className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-1 text-white shadow"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={ann.id}
+            onPointerDown={(e) => startDrag(e, ann)}
+            style={{
+              left: `${ann.x * 100}%`,
+              top: `${ann.y * 100}%`,
+              backgroundColor: ann.coverBg ? '#ffffff' : 'transparent',
+            }}
+            className={`absolute cursor-move rounded px-1 ${
+              isSelected ? 'ring-2 ring-[#00f3ff]' : 'hover:ring-1 hover:ring-[#ff007f]/60'
+            }`}
+          >
+            <input
+              value={ann.text}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onFocus={() => onSelectAnn(ann.id)}
+              onChange={(e) => onUpdateAnn(ann.id, { text: e.target.value })}
+              style={{
+                color: ann.color,
+                fontSize: `${ann.fontSize * zoom}px`,
+              }}
+              className="min-w-[80px] bg-transparent font-bold outline-none"
+            />
+            {isSelected && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteAnn(ann.id);
+                }}
+                className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-1 text-white shadow"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      {pageMeta.deleted && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/70 font-mono text-lg font-bold text-[#ff007f]">
+          DELETED
+        </div>
+      )}
     </div>
   );
 };
@@ -122,12 +377,13 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   const annotations = doc.pdfAnnotations ?? [];
 
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [zoom, setZoom] = useState(1.2);
-  const [textInput, setTextInput] = useState('');
+  const [zoom, setZoom] = useState(1.1);
+  const [editTool, setEditTool] = useState<PdfEditTool>('select');
+  const [selectedAnnId, setSelectedAnnId] = useState<string | null>(null);
   const [watermarkInput, setWatermarkInput] = useState('');
   const [pdfProxy, setPdfProxy] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
 
-  const mainCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   useEffect(() => {
     if (!doc.pdfBytes) return;
@@ -150,43 +406,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   }, [doc.pdfBytes, doc.id]);
 
   const activePage = pages[selectedIdx] ?? pages[0];
-
-  useEffect(() => {
-    if (!pdfProxy || !activePage || !mainCanvasRef.current) return;
-    let cancelled = false;
-    let renderTask: pdfjsLib.RenderTask | null = null;
-
-    const render = async () => {
-      const page = await pdfProxy.getPage(activePage.originalIndex + 1);
-      if (cancelled) return;
-
-      const viewport = page.getViewport({
-        scale: zoom,
-        rotation: activePage.rotation,
-      });
-
-      const canvas = mainCanvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-
-      renderTask = page.render({ canvasContext: ctx, viewport });
-      try {
-        await renderTask.promise;
-      } catch {
-        // Ignore cancellation errors when switching pages/zooming rapidly
-      }
-    };
-
-    void render();
-    return () => {
-      cancelled = true;
-      renderTask?.cancel();
-    };
-  }, [pdfProxy, activePage, zoom]);
+  const selectedAnn = annotations.find((a) => a.id === selectedAnnId) ?? null;
 
   const updatePages = (nextPages: PdfPageMeta[]) => {
     updatePdfState(doc.id, nextPages, annotations);
@@ -220,20 +440,59 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     setSelectedIdx(target);
   };
 
-  const addTextAnnotation = () => {
-    if (!activePage || !textInput.trim()) return;
+  const handlePlaceText = (originalIndex: number, x: number, y: number) => {
     const ann: PdfAnnotation = {
-      id: `ann-${Date.now()}`,
-      pageIndex: activePage.originalIndex,
+      id: `txt-${Date.now()}`,
+      pageIndex: originalIndex,
       type: 'text',
-      text: textInput.trim(),
-      x: 0.12,
-      y: 0.14 + (annotations.length % 6) * 0.08,
-      fontSize: 16,
-      color: '#ff007f',
+      text: '텍스트 입력',
+      x,
+      y,
+      coverBg: true,
+      fontSize: 15,
+      color: '#111827',
     };
     updatePdfState(doc.id, pages, [...annotations, ann]);
-    setTextInput('');
+    setSelectedAnnId(ann.id);
+    setEditTool('select');
+  };
+
+  const handleInsertImage = async () => {
+    if (!activePage) return;
+    const picked = await pickImageAsDataUrl();
+    if (!picked) return;
+    const ann: PdfAnnotation = {
+      id: `img-${Date.now()}`,
+      pageIndex: activePage.originalIndex,
+      type: 'image',
+      text: picked.name,
+      x: 0.15,
+      y: 0.15,
+      w: 0.3,
+      h: 0.22,
+      imageDataUrl: picked.dataUrl,
+      fontSize: 14,
+      color: '#00f3ff',
+    };
+    updatePdfState(doc.id, pages, [...annotations, ann]);
+    setSelectedAnnId(ann.id);
+  };
+
+  const updateAnnotation = (id: string, patch: Partial<PdfAnnotation>) => {
+    updatePdfState(
+      doc.id,
+      pages,
+      annotations.map((a) => (a.id === id ? { ...a, ...patch } : a))
+    );
+  };
+
+  const deleteAnnotation = (id: string) => {
+    updatePdfState(
+      doc.id,
+      pages,
+      annotations.filter((a) => a.id !== id)
+    );
+    if (selectedAnnId === id) setSelectedAnnId(null);
   };
 
   const addWatermark = () => {
@@ -306,23 +565,56 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
         [{ name: 'PDF Document', extensions: ['pdf'] }],
         extracted
       );
-    } else {
-      downloadDataInBrowser(extracted, defaultName, 'application/pdf');
     }
   };
 
-  const pageAnnotations = activePage
-    ? annotations.filter((a) => a.pageIndex === activePage.originalIndex)
-    : [];
+  const scrollToPage = (idx: number) => {
+    setSelectedIdx(idx);
+    pageRefs.current[idx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="flex h-full flex-col bg-[#05070e]">
-      {/* Acrobat-style PDF Toolbar */}
+      {/* Acrobat PDF Edit Toolbar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[#ff007f]/25 bg-[#0a0f1d]/95 px-4 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
+            onClick={() => setEditTool('select')}
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition ${
+              editTool === 'select'
+                ? 'border-[#00f3ff] bg-[#00f3ff]/15 text-[#00f3ff]'
+                : 'border-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            <MousePointer2 className="h-3.5 w-3.5" />
+            선택
+          </button>
+
+          <button
+            onClick={() => setEditTool('text')}
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition ${
+              editTool === 'text'
+                ? 'border-[#ff007f] bg-[#ff007f]/20 text-[#ff007f]'
+                : 'border-slate-800 text-slate-300 hover:border-[#ff007f]/50 hover:text-[#ff007f]'
+            }`}
+          >
+            <Type className="h-3.5 w-3.5" />
+            텍스트 추가·수정
+          </button>
+
+          <button
+            onClick={() => void handleInsertImage()}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-800 px-2 py-1 text-xs text-slate-300 hover:border-[#00ff9d]/50 hover:text-[#00ff9d]"
+          >
+            <ImagePlus className="h-3.5 w-3.5" />
+            이미지 삽입
+          </button>
+
+          <div className="mx-1 h-4 w-px bg-slate-800" />
+
+          <button
             onClick={() => void handleAppendMerge()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#ff007f]/50 bg-[#ff007f]/15 px-2.5 py-1 text-xs font-semibold text-[#ff007f] hover:bg-[#ff007f]/25"
+            className="inline-flex items-center gap-1 rounded-md border border-[#ff007f]/40 bg-[#ff007f]/10 px-2 py-1 text-xs font-medium text-[#ff007f] hover:bg-[#ff007f]/20"
           >
             <Files className="h-3.5 w-3.5" />
             {translate(lang, 'pdf.mergePdfs')}
@@ -330,10 +622,10 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
 
           <button
             onClick={() => void handleExtractPage()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#00f3ff]/40 bg-[#00f3ff]/10 px-2.5 py-1 text-xs font-medium text-[#00f3ff] hover:bg-[#00f3ff]/20"
+            className="inline-flex items-center gap-1 rounded-md border border-[#00f3ff]/35 bg-[#00f3ff]/10 px-2 py-1 text-xs text-[#00f3ff] hover:bg-[#00f3ff]/20"
           >
             <FileOutput className="h-3.5 w-3.5" />
-            {translate(lang, 'pdf.splitExtract')}
+            추출
           </button>
 
           <div className="mx-1 h-4 w-px bg-slate-800" />
@@ -387,23 +679,60 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
           </button>
         </div>
 
-        {/* Annotation & Watermark & Zoom */}
+        {/* Selected Element Inspector + Watermark + Zoom */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#05070e] px-1.5 py-0.5">
-            <Type className="h-3.5 w-3.5 text-[#ff007f]" />
-            <input
-              value={textInput}
-              onChange={(e) => setTextInput(e.target.value)}
-              placeholder={translate(lang, 'pdf.annotationPlaceholder')}
-              className="w-32 bg-transparent text-xs text-white outline-none placeholder:text-slate-600"
-            />
-            <button
-              onClick={addTextAnnotation}
-              className="rounded bg-[#ff007f]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#ff007f] hover:bg-[#ff007f]/35"
-            >
-              +
-            </button>
-          </div>
+          {selectedAnn && selectedAnn.type === 'text' && (
+            <div className="flex items-center gap-1.5 rounded-md border border-[#00f3ff]/40 bg-[#05070e] px-2 py-0.5 text-[11px]">
+              <input
+                type="number"
+                min={8}
+                max={72}
+                value={selectedAnn.fontSize}
+                onChange={(e) =>
+                  updateAnnotation(selectedAnn.id, {
+                    fontSize: Number(e.target.value) || 14,
+                  })
+                }
+                className="w-12 bg-transparent font-mono text-white outline-none"
+              />
+              <input
+                type="color"
+                value={selectedAnn.color}
+                onChange={(e) =>
+                  updateAnnotation(selectedAnn.id, { color: e.target.value })
+                }
+                className="h-5 w-6 cursor-pointer bg-transparent"
+              />
+              <label className="flex cursor-pointer items-center gap-1 text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedAnn.coverBg)}
+                  onChange={(e) =>
+                    updateAnnotation(selectedAnn.id, { coverBg: e.target.checked })
+                  }
+                  className="accent-[#00f3ff]"
+                />
+                배경덮기
+              </label>
+            </div>
+          )}
+
+          {selectedAnn && selectedAnn.type === 'image' && (
+            <div className="flex items-center gap-1.5 rounded-md border border-[#00ff9d]/40 bg-[#05070e] px-2 py-0.5 text-[11px] text-slate-300">
+              <span>크기</span>
+              <input
+                type="range"
+                min={10}
+                max={90}
+                value={Math.round((selectedAnn.w ?? 0.3) * 100)}
+                onChange={(e) => {
+                  const ratio = Number(e.target.value) / 100;
+                  updateAnnotation(selectedAnn.id, { w: ratio, h: ratio * 0.75 });
+                }}
+                className="w-20 accent-[#00ff9d]"
+              />
+            </div>
+          )}
 
           <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#05070e] px-1.5 py-0.5">
             <Droplets className="h-3.5 w-3.5 text-[#00f3ff]" />
@@ -411,7 +740,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
               value={watermarkInput}
               onChange={(e) => setWatermarkInput(e.target.value)}
               placeholder={translate(lang, 'pdf.watermarkPlaceholder')}
-              className="w-28 bg-transparent text-xs text-white outline-none placeholder:text-slate-600"
+              className="w-24 bg-transparent text-xs text-white outline-none placeholder:text-slate-600"
             />
             <button
               onClick={addWatermark}
@@ -441,14 +770,14 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
         </div>
       </div>
 
-      {/* Main Split: Page Organizer Strip + Canvas */}
+      {/* Main Split: Thumbnail Strip + Continuous Scroll PDF Pages */}
       <div className="flex min-h-0 flex-1">
-        {/* Left Page Strip */}
-        <div className="no-print w-44 shrink-0 overflow-y-auto border-r border-slate-800/90 bg-[#070b14] p-2.5 space-y-2">
+        {/* Left Thumbnail Strip */}
+        <div className="no-print w-44 shrink-0 space-y-2 overflow-y-auto border-r border-slate-800/90 bg-[#070b14] p-2.5">
           {pages.map((p, idx) => (
             <button
               key={p.id}
-              onClick={() => setSelectedIdx(idx)}
+              onClick={() => scrollToPage(idx)}
               className={`flex w-full flex-col items-center gap-1.5 rounded-xl border p-2.5 transition ${
                 idx === selectedIdx
                   ? 'border-[#00f3ff] bg-[#00f3ff]/10 shadow-[0_0_12px_rgba(0,243,255,0.2)]'
@@ -468,43 +797,28 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
           ))}
         </div>
 
-        {/* Center PDF Canvas */}
-        <div className="print-area flex-1 overflow-auto bg-[#05070e] p-8 flex justify-center items-start">
-          {activePage ? (
-            <div className="relative inline-block shadow-[0_0_40px_rgba(0,0,0,0.75)] border border-[#00f3ff]/30 bg-white">
-              <canvas ref={mainCanvasRef} className="block" />
-              {/* Overlay preview of pending annotations */}
-              {pageAnnotations.map((ann) =>
-                ann.type === 'watermark' ? (
-                  <div
-                    key={ann.id}
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                  >
-                    <span className="-rotate-35 font-bold tracking-widest text-4xl text-[#00f3ff]/35 select-none">
-                      {ann.text}
-                    </span>
-                  </div>
-                ) : (
-                  <div
-                    key={ann.id}
-                    style={{
-                      left: `${ann.x * 100}%`,
-                      top: `${ann.y * 100}%`,
-                      color: ann.color,
-                    }}
-                    className="pointer-events-none absolute font-bold text-sm drop-shadow"
-                  >
-                    {ann.text}
-                  </div>
-                )
-              )}
-              {activePage.deleted && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/70 font-mono text-lg font-bold text-[#ff007f]">
-                  DELETED PAGE
-                </div>
-              )}
+        {/* Continuous Scrollable PDF Workspace */}
+        <div className="print-area flex-1 overflow-y-auto bg-[#05070e] p-6 text-center">
+          {pages.map((pageMeta, idx) => (
+            <div key={pageMeta.id} className="block">
+              <PdfPageCanvas
+                pdfProxy={pdfProxy}
+                pageMeta={pageMeta}
+                zoom={zoom}
+                editTool={editTool}
+                annotations={annotations}
+                selectedAnnId={selectedAnnId}
+                onSelectAnn={setSelectedAnnId}
+                onPlaceText={handlePlaceText}
+                onUpdateAnn={updateAnnotation}
+                onDeleteAnn={deleteAnnotation}
+                onVisible={() => setSelectedIdx(idx)}
+                registerRef={(el) => {
+                  pageRefs.current[idx] = el;
+                }}
+              />
             </div>
-          ) : null}
+          ))}
         </div>
       </div>
     </div>

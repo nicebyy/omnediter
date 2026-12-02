@@ -16,10 +16,14 @@ export interface TocItem {
 export interface PdfAnnotation {
   id: string;
   pageIndex: number;
-  type: 'text' | 'stamp' | 'watermark';
+  type: 'text' | 'stamp' | 'watermark' | 'image';
   text: string;
   x: number; // normalized 0..1
   y: number; // normalized 0..1
+  w?: number; // normalized 0..1 (for images)
+  h?: number; // normalized 0..1 (for images)
+  imageDataUrl?: string; // base64 data URL for PNG/JPEG
+  coverBg?: boolean; // opaque white cover behind text to replace existing PDF text
   fontSize: number;
   color: string;
 }
@@ -35,9 +39,10 @@ export interface PdfPageMeta {
 
 export interface HwpBlock {
   id: string;
-  type: 'heading' | 'paragraph' | 'table' | 'quote';
+  type: 'heading' | 'paragraph' | 'table' | 'quote' | 'image';
   text: string;
   rows?: string[][];
+  imageDataUrl?: string;
   align?: 'left' | 'center' | 'right';
 }
 
@@ -50,8 +55,9 @@ export interface HwpDocumentData {
 
 export interface PptElement {
   id: string;
-  kind: 'title' | 'body' | 'shape';
+  kind: 'title' | 'body' | 'shape' | 'image';
   text: string;
+  imageDataUrl?: string;
   x: number; // percentage 0..100
   y: number; // percentage 0..100
   w: number; // percentage 0..100

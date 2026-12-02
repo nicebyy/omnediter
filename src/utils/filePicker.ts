@@ -9,7 +9,30 @@ export function pickFilesInBrowser(accept: string, multiple = false): Promise<Fi
   });
 }
 
-export function downloadDataInBrowser(data: Uint8Array | string, fileName: string, mime = 'application/octet-stream'): void {
+export async function pickImageAsDataUrl(): Promise<{ name: string; dataUrl: string } | null> {
+  const files = await pickFilesInBrowser('image/png,image/jpeg,image/webp', false);
+  const file = files[0];
+  if (!file) return null;
+
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve({ name: file.name, dataUrl: reader.result });
+      } else {
+        resolve(null);
+      }
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+export function downloadDataInBrowser(
+  data: Uint8Array | string,
+  fileName: string,
+  mime = 'application/octet-stream'
+): void {
   const blob =
     typeof data === 'string'
       ? new Blob([data], { type: 'text/plain;charset=utf-8' })

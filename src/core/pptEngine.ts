@@ -127,7 +127,15 @@ export async function exportPptxBuffer(doc: PptDocumentData): Promise<Uint8Array
       const wInches = (el.w / 100) * 10;
       const hInches = (el.h / 100) * 5.625;
 
-      if (el.kind === 'shape') {
+      if (el.kind === 'image' && el.imageDataUrl) {
+        slide.addImage({
+          data: el.imageDataUrl,
+          x: xInches,
+          y: yInches,
+          w: wInches,
+          h: hInches,
+        });
+      } else if (el.kind === 'shape') {
         slide.addText(el.text, {
           x: xInches,
           y: yInches,

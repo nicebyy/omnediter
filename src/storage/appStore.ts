@@ -49,7 +49,7 @@ interface AppState {
   toggleAutosave: () => void;
   showToast: (msg: string | null) => void;
 
-  setActiveDoc: (id: string) => void;
+  setActiveDoc: (id: string | null) => void;
   closeDocument: (id: string) => void;
 
   createNewMarkdown: () => void;

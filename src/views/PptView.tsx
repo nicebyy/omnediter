@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Copy,
+  ImagePlus,
   Plus,
   Square,
   Trash2,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
+import { pickImageAsDataUrl } from '../utils/filePicker';
 import type { OpenDocument, PptDocumentData, PptElement, PptSlide } from '../types/document';
 
 interface PptViewProps {
@@ -210,6 +212,37 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
             <Square className="h-3.5 w-3.5" />
             {translate(lang, 'ppt.addShapeBox')}
           </button>
+          <button
+            onClick={async () => {
+              if (!activeSlide) return;
+              const img = await pickImageAsDataUrl();
+              if (!img) return;
+              const newEl: PptElement = {
+                id: `el-${Date.now()}`,
+                kind: 'image',
+                text: img.name,
+                imageDataUrl: img.dataUrl,
+                x: 20,
+                y: 25,
+                w: 40,
+                h: 45,
+                color: '#00f3ff',
+                fontSize: 16,
+              };
+              updateSlides(
+                slides.map((s, idx) =>
+                  idx === activeSlideIdx
+                    ? { ...s, elements: [...s.elements, newEl] }
+                    : s
+                )
+              );
+              setSelectedElId(newEl.id);
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#05070e] px-2 py-1 text-xs text-[#00f3ff] hover:border-[#00f3ff]/50"
+          >
+            <ImagePlus className="h-3.5 w-3.5" />
+            이미지
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -304,18 +337,26 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
                           : 'hover:ring-1 hover:ring-[#00f3ff]/40'
                       }`}
                     >
-                      <textarea
-                        value={el.text}
-                        onChange={(e) =>
-                          updateElement(el.id, { text: e.target.value })
-                        }
-                        style={{
-                          color: el.color,
-                          fontSize: `${el.fontSize}px`,
-                          fontWeight: el.bold ? 700 : 400,
-                        }}
-                        className="h-full w-full resize-none bg-transparent outline-none"
-                      />
+                      {el.kind === 'image' && el.imageDataUrl ? (
+                        <img
+                          src={el.imageDataUrl}
+                          alt={el.text}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <textarea
+                          value={el.text}
+                          onChange={(e) =>
+                            updateElement(el.id, { text: e.target.value })
+                          }
+                          style={{
+                            color: el.color,
+                            fontSize: `${el.fontSize}px`,
+                            fontWeight: el.bold ? 700 : 400,
+                          }}
+                          className="h-full w-full resize-none bg-transparent outline-none"
+                        />
+                      )}
                       {isSel && (
                         <button
                           onClick={(e) => {

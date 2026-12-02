@@ -84,8 +84,19 @@ export async function mergePdfBuffers(buffers: Uint8Array[]): Promise<Uint8Array
   return merged.save();
 }
 
+async function dataUrlToBytes(dataUrl: string): Promise<{ bytes: Uint8Array; isPng: boolean }> {
+  const isPng = dataUrl.startsWith('data:image/png');
+  const base64 = dataUrl.split(',')[1] ?? '';
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return { bytes, isPng };
+}
+
 /**
- * Apply page reordering, deletions, rotations, and text/stamp/watermark annotations.
+ * Apply page reordering, deletions, rotations, text edits, image insertions, and watermarks.
  */
 export async function applyPdfEdits(
   sourceBytes: Uint8Array,
@@ -97,25 +108,69 @@ export async function applyPdfEdits(
     throw new Error('Cannot save PDF with 0 active pages.');
   }
 
-  const srcDoc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
   const outDoc = await PDFDocument.create();
   const font = await outDoc.embedFont(StandardFonts.HelveticaBold);
 
-  const copiedPages = await outDoc.copyPages(
-    srcDoc,
-    activePages.map((p) => p.originalIndex)
-  );
+  let copiedPages: ReturnType<PDFDocument['addPage']>[] = [];
+  try {
+    const srcDoc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
+    copiedPages = await outDoc.copyPages(
+      srcDoc,
+      activePages.map((p) => p.originalIndex)
+    );
+    copiedPages.forEach((page, idx) => {
+      page.setRotation(degrees(activePages[idx].rotation));
+      outDoc.addPage(page);
+    });
+  } catch {
+    // Fallback for non-standard/encrypted PDFs: rasterize pages via pdfjs-dist
+    const task = pdfjsLib.getDocument({ data: new Uint8Array(sourceBytes) });
+    const proxy = await task.promise;
+    try {
+      for (const meta of activePages) {
+        const pdfPage = await proxy.getPage(meta.originalIndex + 1);
+        const vp = pdfPage.getViewport({ scale: 2, rotation: meta.rotation });
+        const canvas = document.createElement('canvas');
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+          const { bytes } = await dataUrlToBytes(canvas.toDataURL('image/png'));
+          const img = await outDoc.embedPng(bytes);
+          const page = outDoc.addPage([vp.width / 2, vp.height / 2]);
+          page.drawImage(img, { x: 0, y: 0, width: vp.width / 2, height: vp.height / 2 });
+          copiedPages.push(page);
+        }
+      }
+    } finally {
+      await task.destroy();
+    }
+  }
 
-  copiedPages.forEach((page, outIndex) => {
+  for (let outIndex = 0; outIndex < copiedPages.length; outIndex++) {
+    const page = copiedPages[outIndex];
     const meta = activePages[outIndex];
-    page.setRotation(degrees(meta.rotation));
-
     const { width, height } = page.getSize();
     const pageAnnotations = annotations.filter((a) => a.pageIndex === meta.originalIndex);
 
     for (const ann of pageAnnotations) {
+      if (ann.type === 'image' && ann.imageDataUrl) {
+        try {
+          const { bytes, isPng } = await dataUrlToBytes(ann.imageDataUrl);
+          const embedded = isPng ? await outDoc.embedPng(bytes) : await outDoc.embedJpg(bytes);
+          const w = (ann.w ?? 0.25) * width;
+          const h = (ann.h ?? 0.2) * height;
+          const px = ann.x * width;
+          const py = height - ann.y * height - h;
+          page.drawImage(embedded, { x: px, y: py, width: w, height: h });
+        } catch {
+          // Skip invalid image
+        }
+        continue;
+      }
+
       const [r, g, b] = hexToRgbTuple(ann.color);
-      // Note: pdf-lib only embeds WinAnsi for StandardFonts; strip non-WinAnsi fallback safely
       const safeText = ann.text.replace(/[^\x20-\x7E]/g, '?') || 'NOTE';
 
       if (ann.type === 'watermark') {
@@ -129,20 +184,29 @@ export async function applyPdfEdits(
           rotate: degrees(35),
         });
       } else {
-        const px = Math.max(12, Math.min(width - 40, ann.x * width));
-        const py = Math.max(12, Math.min(height - 20, (1 - ann.y) * height));
+        const fontSize = ann.fontSize || 14;
+        const px = Math.max(8, Math.min(width - 40, ann.x * width));
+        const py = Math.max(12, Math.min(height - 20, (1 - ann.y) * height - fontSize));
+        if (ann.coverBg) {
+          const boxW = Math.max(60, safeText.length * fontSize * 0.62 + 12);
+          page.drawRectangle({
+            x: px - 4,
+            y: py - 4,
+            width: boxW,
+            height: fontSize + 10,
+            color: rgb(1, 1, 1),
+          });
+        }
         page.drawText(safeText, {
           x: px,
           y: py,
-          size: ann.fontSize || 14,
+          size: fontSize,
           font,
           color: rgb(r, g, b),
         });
       }
     }
-
-    outDoc.addPage(page);
-  });
+  }
 
   return outDoc.save();
 }

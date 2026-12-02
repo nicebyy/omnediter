@@ -10,6 +10,7 @@ import {
   Columns2,
   Eye,
   Heading2,
+  ImagePlus,
   Italic,
   PenLine,
   Quote,
@@ -18,6 +19,7 @@ import {
 import { computeMarkdownStats, renderMarkdownHtml } from '../core/markdown';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
+import { pickImageAsDataUrl } from '../utils/filePicker';
 import type { OpenDocument } from '../types/document';
 
 interface MarkdownViewProps {
@@ -217,6 +219,16 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
                 className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#ffb800]"
               >
                 <Table className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={async () => {
+                  const img = await pickImageAsDataUrl();
+                  if (img) insertSnippet(`\n![${img.name}](${img.dataUrl})\n`);
+                }}
+                title="Image"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#00ff9d]"
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
               </button>
             </>
           )}

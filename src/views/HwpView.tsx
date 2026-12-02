@@ -7,6 +7,7 @@ import {
   ArrowUp,
   FileDown,
   Heading,
+  ImagePlus,
   Pilcrow,
   Plus,
   Quote,
@@ -16,6 +17,7 @@ import {
 import { exportHwpAsMarkdown } from '../core/hwpEngine';
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
+import { pickImageAsDataUrl } from '../utils/filePicker';
 import type { HwpBlock, HwpDocumentData, OpenDocument } from '../types/document';
 
 interface HwpViewProps {
@@ -118,6 +120,24 @@ export const HwpView: React.FC<HwpViewProps> = ({ doc }) => {
             <Quote className="h-3.5 w-3.5" />
             {translate(lang, 'hwp.addQuote')}
           </button>
+          <button
+            onClick={async () => {
+              const img = await pickImageAsDataUrl();
+              if (!img) return;
+              const newBlock: HwpBlock = {
+                id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                type: 'image',
+                text: img.name,
+                imageDataUrl: img.dataUrl,
+                align: 'center',
+              };
+              updateHwpData(doc.id, { ...hwpData, blocks: [...hwpData.blocks, newBlock] });
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#05070e] px-2.5 py-1 text-xs text-slate-200 hover:border-[#00ff9d]/50 hover:text-[#00ff9d]"
+          >
+            <ImagePlus className="h-3.5 w-3.5" />
+            이미지 삽입
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -199,7 +219,15 @@ export const HwpView: React.FC<HwpViewProps> = ({ doc }) => {
                   </div>
                 </div>
 
-                {block.type === 'table' && block.rows ? (
+                {block.type === 'image' && block.imageDataUrl ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <img
+                      src={block.imageDataUrl}
+                      alt={block.text}
+                      className="max-h-72 rounded border border-slate-700 object-contain"
+                    />
+                  </div>
+                ) : block.type === 'table' && block.rows ? (
                   <div className="space-y-2 overflow-x-auto">
                     <table className="w-full border-collapse text-xs">
                       <tbody>
