@@ -14,8 +14,6 @@ import {
   Trash2,
   Type,
   Undo2,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {
   applyPdfEdits,
@@ -370,20 +368,24 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 };
 
 export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
-  const { settings, updatePdfState, showToast } = useAppStore();
+  const { settings, zoom, setPdfEditing, updatePdfState, showToast } = useAppStore();
   const lang = settings.language;
 
   const pages = doc.pdfPages ?? [];
   const annotations = doc.pdfAnnotations ?? [];
 
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [zoom, setZoom] = useState(1.1);
   const [editTool, setEditTool] = useState<PdfEditTool>('select');
   const [selectedAnnId, setSelectedAnnId] = useState<string | null>(null);
   const [watermarkInput, setWatermarkInput] = useState('');
   const [pdfProxy, setPdfProxy] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
 
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    setPdfEditing(editTool === 'text' || selectedAnnId !== null);
+    return () => setPdfEditing(false);
+  }, [editTool, selectedAnnId, setPdfEditing]);
 
   useEffect(() => {
     if (!doc.pdfBytes) return;
@@ -758,24 +760,6 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
               className="rounded bg-[#00f3ff]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#00f3ff] hover:bg-[#00f3ff]/35"
             >
               +
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setZoom((z) => Math.max(0.5, z - 0.15))}
-              className="rounded border border-slate-800 p-1 text-slate-300 hover:text-white"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-            </button>
-            <span className="w-11 text-center font-mono text-xs text-[#00f3ff]">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              onClick={() => setZoom((z) => Math.min(2.5, z + 0.15))}
-              className="rounded border border-slate-800 p-1 text-slate-300 hover:text-white"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

@@ -14,6 +14,7 @@ import { useAppStore } from '../storage/appStore';
 interface FindReplaceBarProps {
   open: boolean;
   showReplace: boolean;
+  canReplace: boolean;
   onToggleReplace: (show: boolean) => void;
   onClose: () => void;
 }
@@ -21,6 +22,7 @@ interface FindReplaceBarProps {
 export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
   open,
   showReplace,
+  canReplace,
   onToggleReplace,
   onClose,
 }) => {
@@ -239,16 +241,18 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         >
           Aa
         </button>
-        <button
-          type="button"
-          onClick={() => onToggleReplace(!showReplace)}
-          title="Ctrl+R"
-          className={`rounded p-1 ${
-            showReplace ? 'text-[#ff007f]' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Replace className="h-3.5 w-3.5" />
-        </button>
+        {canReplace && (
+          <button
+            type="button"
+            onClick={() => onToggleReplace(!showReplace)}
+            title="Ctrl+R"
+            className={`rounded p-1 ${
+              showReplace ? 'text-[#ff007f]' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Replace className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -259,7 +263,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
       </div>
 
       {/* Replace Row */}
-      {showReplace && (
+      {canReplace && showReplace && (
         <div className="mt-2 flex items-center gap-1.5">
           <Replace className="h-3.5 w-3.5 shrink-0 text-[#ff007f]" />
           <input

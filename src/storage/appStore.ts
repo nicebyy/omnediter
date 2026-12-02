@@ -38,12 +38,16 @@ interface AppState {
   documents: OpenDocument[];
   activeDocId: string | null;
   markdownViewMode: MarkdownViewMode;
+  zoom: number;
+  pdfEditing: boolean;
   settings: AppSettings;
   recentFiles: RecentFileEntry[];
   toastMessage: string | null;
 
   // Actions
   setMarkdownViewMode: (mode: MarkdownViewMode) => void;
+  setZoom: (zoom: number) => void;
+  setPdfEditing: (editing: boolean) => void;
   toggleSidebar: () => void;
   setLanguage: (lang: LanguageCode) => void;
   toggleAutosave: () => void;
@@ -173,11 +177,16 @@ export const useAppStore = create<AppState>((set, get) => {
     documents: [],
     activeDocId: null,
     markdownViewMode: 'split',
+    zoom: 1,
+    pdfEditing: false,
     settings: loadSettings(),
     recentFiles: loadRecentFiles(),
     toastMessage: null,
 
     setMarkdownViewMode: (mode) => set({ markdownViewMode: mode }),
+    setZoom: (zoom) =>
+      set({ zoom: Math.max(0.5, Math.min(2.5, Math.round(zoom * 100) / 100)) }),
+    setPdfEditing: (pdfEditing) => set({ pdfEditing }),
 
     toggleSidebar: () =>
       set((s) => {

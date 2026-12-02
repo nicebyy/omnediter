@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CyberCat } from './components/CyberCat';
 import { EmptyState } from './components/EmptyState';
 import { FindReplaceBar } from './components/FindReplaceBar';
@@ -16,8 +16,12 @@ export const App: React.FC = () => {
   const {
     documents,
     activeDocId,
+    markdownViewMode,
+    zoom,
+    pdfEditing,
     settings,
     toastMessage,
+    setZoom,
     openFromBytes,
     openFileViaDialog,
     saveDocument,
@@ -26,8 +30,23 @@ export const App: React.FC = () => {
 
   const [findOpen, setFindOpen] = useState(false);
   const [showReplace, setShowReplace] = useState(false);
+  const [zoomHudVisible, setZoomHudVisible] = useState(false);
+  const zoomTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
+
+  const canReplace = Boolean(
+    activeDoc &&
+      !(activeDoc.kind === 'markdown' && markdownViewMode === 'preview') &&
+      !(activeDoc.kind === 'pdf' && !pdfEditing)
+  );
+
+  // Close Replace row if document switches to view-only mode
+  useEffect(() => {
+    if (!canReplace && showReplace) {
+      setShowReplace(false);
+    }
+  }, [canReplace, showReplace]);
 
   // Global keyboard shortcuts (Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+F, Ctrl+R)
   useEffect(() => {
@@ -52,7 +71,7 @@ export const App: React.FC = () => {
         }
       } else if (key === 'r') {
         e.preventDefault();
-        if (activeDocId) {
+        if (activeDocId && canReplace) {
           setFindOpen(true);
           setShowReplace(true);
         }
@@ -61,7 +80,27 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDocId, openFileViaDialog, printActiveDocument, saveDocument]);
+  }, [activeDocId, canReplace, openFileViaDialog, printActiveDocument, saveDocument]);
+
+  // Global Ctrl + Mouse Wheel Zoom with transient top-right HUD
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      const current = useAppStore.getState().zoom;
+      setZoom(current + delta);
+      setZoomHudVisible(true);
+      if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
+      zoomTimerRef.current = setTimeout(() => setZoomHudVisible(false), 1400);
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
+    };
+  }, [setZoom]);
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -87,11 +126,24 @@ export const App: React.FC = () => {
       <FindReplaceBar
         open={findOpen}
         showReplace={showReplace}
+        canReplace={canReplace}
         onToggleReplace={setShowReplace}
         onClose={() => setFindOpen(false)}
       />
 
+      {/* Transient Top-Right Zoom HUD (visible only while zooming) */}
+      {zoomHudVisible && (
+        <div className="no-print fixed top-14 right-6 z-50 rounded-lg border border-[#00f3ff]/60 bg-[#0a0f1d]/95 px-3 py-1.5 font-mono text-xs font-bold text-[#00f3ff] shadow-[0_0_18px_rgba(0,243,255,0.3)] backdrop-blur-md">
+          {Math.round(zoom * 100)}%
+        </div>
+      )}
+
       <main
+        style={
+          activeDoc && activeDoc.kind !== 'pdf'
+            ? ({ zoom } as React.CSSProperties)
+            : undefined
+        }
         className={`h-[calc(100vh-4.75rem)] mt-12 transition-all duration-200 ${
           settings.sidebarOpen ? 'ml-64' : 'ml-0'
         }`}
