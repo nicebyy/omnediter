@@ -146,6 +146,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
 
   useEffect(() => {
@@ -176,6 +177,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     if (!inView || !pdfProxy || !canvasRef.current) return;
     let cancelled = false;
     let renderTask: pdfjsLib.RenderTask | null = null;
+    let textLayer: pdfjsLib.TextLayer | null = null;
 
     const renderPage = async () => {
       const page = await pdfProxy.getPage(pageMeta.originalIndex + 1);
@@ -197,6 +199,21 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       renderTask = page.render({ canvasContext: ctx, viewport });
       try {
         await renderTask.promise;
+        if (cancelled || !textLayerRef.current) return;
+
+        const textContent = await page.getTextContent();
+        if (cancelled || !textLayerRef.current) return;
+
+        const layerEl = textLayerRef.current;
+        layerEl.innerHTML = '';
+        layerEl.style.setProperty('--scale-factor', String(viewport.scale));
+
+        textLayer = new pdfjsLib.TextLayer({
+          textContentSource: textContent,
+          container: layerEl,
+          viewport,
+        });
+        await textLayer.render();
       } catch {
         // Ignore cancellation
       }
@@ -206,6 +223,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     return () => {
       cancelled = true;
       renderTask?.cancel();
+      textLayer?.cancel();
     };
   }, [inView, pdfProxy, pageMeta.originalIndex, pageMeta.rotation, zoom]);
 
@@ -259,6 +277,12 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       }`}
     >
       <canvas ref={canvasRef} className="block" />
+      <div
+        ref={textLayerRef}
+        className={`pdf-text-layer ${
+          editTool === 'text' ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
+      />
 
       {/* Interactive Annotations & Images */}
       {pageAnns.map((ann) => {
