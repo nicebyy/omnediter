@@ -401,6 +401,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [editTool, setEditTool] = useState<PdfEditTool>('select');
   const [selectedAnnId, setSelectedAnnId] = useState<string | null>(null);
+  const [watermarkOpen, setWatermarkOpen] = useState(false);
   const [watermarkInput, setWatermarkInput] = useState('');
   const [pdfProxy, setPdfProxy] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
 
@@ -537,6 +538,16 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
       }));
     updatePdfState(doc.id, pages, [...annotations, ...newAnns]);
     setWatermarkInput('');
+    setWatermarkOpen(false);
+  };
+
+  const clearWatermarks = () => {
+    updatePdfState(
+      doc.id,
+      pages,
+      annotations.filter((a) => a.type !== 'watermark')
+    );
+    setWatermarkOpen(false);
   };
 
   const handleAppendMerge = async () => {
@@ -646,6 +657,50 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
             <ImagePlus className="h-3.5 w-3.5" />
             이미지 삽입
           </button>
+
+          <div className="relative">
+            <button
+              onClick={() => setWatermarkOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition ${
+                watermarkOpen
+                  ? 'border-[#00f3ff] bg-[#00f3ff]/15 text-[#00f3ff]'
+                  : 'border-slate-800 text-slate-300 hover:border-[#00f3ff]/50 hover:text-[#00f3ff]'
+              }`}
+            >
+              <Droplets className="h-3.5 w-3.5" />
+              워터마크
+            </button>
+
+            {watermarkOpen && (
+              <div className="absolute left-0 z-40 mt-2 w-60 rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-2.5 shadow-[0_0_25px_rgba(0,243,255,0.2)] backdrop-blur-md">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={watermarkInput}
+                    onChange={(e) => setWatermarkInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') addWatermark();
+                    }}
+                    placeholder={translate(lang, 'pdf.watermarkPlaceholder')}
+                    className="min-w-0 flex-1 rounded border border-slate-700 bg-[#05070e] px-2 py-1 text-xs text-white outline-none focus:border-[#00f3ff]"
+                  />
+                  <button
+                    onClick={addWatermark}
+                    className="rounded bg-[#00f3ff]/20 px-2.5 py-1 text-xs font-semibold text-[#00f3ff] hover:bg-[#00f3ff]/35"
+                  >
+                    적용
+                  </button>
+                </div>
+                {annotations.some((a) => a.type === 'watermark') && (
+                  <button
+                    onClick={clearWatermarks}
+                    className="mt-2 w-full rounded border border-[#ff007f]/40 bg-[#ff007f]/10 py-1 text-[11px] text-[#ff007f] hover:bg-[#ff007f]/20"
+                  >
+                    기존 워터마크 모두 제거
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           <div className="mx-1 h-4 w-px bg-slate-800" />
 
@@ -771,21 +826,6 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
             </div>
           )}
 
-          <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#05070e] px-1.5 py-0.5">
-            <Droplets className="h-3.5 w-3.5 text-[#00f3ff]" />
-            <input
-              value={watermarkInput}
-              onChange={(e) => setWatermarkInput(e.target.value)}
-              placeholder={translate(lang, 'pdf.watermarkPlaceholder')}
-              className="w-24 bg-transparent text-xs text-white outline-none placeholder:text-slate-600"
-            />
-            <button
-              onClick={addWatermark}
-              className="rounded bg-[#00f3ff]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#00f3ff] hover:bg-[#00f3ff]/35"
-            >
-              +
-            </button>
-          </div>
         </div>
       </div>
 
