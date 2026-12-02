@@ -225,18 +225,22 @@
 }
 
 /* PDF.js Selectable Text Layer */
-.pdf-text-layer {
+.textLayer.pdf-text-layer {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  z-index: 5;
+  overflow: clip;
+  opacity: 1;
   line-height: 1;
   text-align: initial;
+  transform-origin: 0 0;
   user-select: text;
   -webkit-user-select: text;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
 }
 
-.pdf-text-layer span,
-.pdf-text-layer br {
+.textLayer.pdf-text-layer :is(span, br) {
   color: transparent;
   position: absolute;
   white-space: pre;
@@ -244,8 +248,18 @@
   transform-origin: 0% 0%;
 }
 
-.pdf-text-layer ::selection {
-  background: rgba(0, 243, 255, 0.35);
+.textLayer.pdf-text-layer > :not(.markedContent),
+.textLayer.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+
+.textLayer.pdf-text-layer span.markedContent {
+  top: 0;
+  height: 0;
+}
+
+.textLayer.pdf-text-layer ::selection {
+  background: rgba(0, 243, 255, 0.38);
   color: transparent;
 }
 

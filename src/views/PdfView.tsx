@@ -201,15 +201,13 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         await renderTask.promise;
         if (cancelled || !textLayerRef.current) return;
 
-        const textContent = await page.getTextContent();
-        if (cancelled || !textLayerRef.current) return;
-
         const layerEl = textLayerRef.current;
         layerEl.innerHTML = '';
         layerEl.style.setProperty('--scale-factor', String(viewport.scale));
+        layerEl.style.setProperty('--total-scale-factor', String(viewport.scale));
 
         textLayer = new pdfjsLib.TextLayer({
-          textContentSource: textContent,
+          textContentSource: page.streamTextContent(),
           container: layerEl,
           viewport,
         });
@@ -279,7 +277,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       <canvas ref={canvasRef} className="block" />
       <div
         ref={textLayerRef}
-        className={`pdf-text-layer ${
+        className={`textLayer pdf-text-layer ${
           editTool === 'text' ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       />
@@ -291,11 +289,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
           return (
             <div
               key={ann.id}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectAnn(ann.id);
-              }}
-              className="pointer-events-auto absolute inset-0 flex items-center justify-center"
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
             >
               <span className="-rotate-35 select-none text-4xl font-bold tracking-widest text-[#00f3ff]/35">
                 {ann.text}
@@ -315,7 +309,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                 width: `${(ann.w ?? 0.25) * 100}%`,
                 height: `${(ann.h ?? 0.2) * 100}%`,
               }}
-              className={`absolute cursor-move select-none ${
+              className={`absolute z-10 cursor-move select-none ${
                 isSelected ? 'ring-2 ring-[#ff007f]' : 'hover:ring-1 hover:ring-[#00f3ff]'
               }`}
             >
@@ -350,7 +344,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
               top: `${ann.y * 100}%`,
               backgroundColor: ann.coverBg ? '#ffffff' : 'transparent',
             }}
-            className={`absolute cursor-move rounded px-1 ${
+            className={`absolute z-10 cursor-move rounded px-1 ${
               isSelected ? 'ring-2 ring-[#00f3ff]' : 'hover:ring-1 hover:ring-[#ff007f]/60'
             }`}
           >
