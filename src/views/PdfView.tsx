@@ -32,6 +32,88 @@ interface PdfViewProps {
   doc: OpenDocument;
 }
 
+interface PdfThumbnailProps {
+  pdfProxy: pdfjsLib.PDFDocumentProxy | null;
+  pageNumber: number;
+  rotation: number;
+}
+
+const PdfThumbnail: React.FC<PdfThumbnailProps> = ({
+  pdfProxy,
+  pageNumber,
+  rotation,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !pdfProxy || !canvasRef.current) return;
+    let cancelled = false;
+    let renderTask: pdfjsLib.RenderTask | null = null;
+
+    const renderThumb = async () => {
+      const page = await pdfProxy.getPage(pageNumber);
+      if (cancelled) return;
+
+      const baseVp = page.getViewport({ scale: 1, rotation });
+      const targetWidth = 112;
+      const scale = targetWidth / baseVp.width;
+      const viewport = page.getViewport({ scale, rotation });
+
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+
+      renderTask = page.render({ canvasContext: ctx, viewport });
+      try {
+        await renderTask.promise;
+      } catch {
+        // Ignore cancellation
+      }
+    };
+
+    void renderThumb();
+    return () => {
+      cancelled = true;
+      renderTask?.cancel();
+    };
+  }, [visible, pdfProxy, pageNumber, rotation]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="flex min-h-[110px] w-full items-center justify-center overflow-hidden rounded border border-slate-700/80 bg-white/95"
+    >
+      <canvas ref={canvasRef} className="block max-w-full h-auto" />
+    </div>
+  );
+};
+
 export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
   const { settings, updatePdfState, showToast } = useAppStore();
   const lang = settings.language;
@@ -373,9 +455,11 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
                   : 'border-slate-800 bg-[#0a0f1d] hover:border-slate-700'
               } ${p.deleted ? 'opacity-40 line-through' : ''}`}
             >
-              <div className="flex h-20 w-14 items-center justify-center rounded border border-slate-700 bg-[#05070e] font-mono text-xs text-slate-300">
-                P{idx + 1}
-              </div>
+              <PdfThumbnail
+                pdfProxy={pdfProxy}
+                pageNumber={p.originalIndex + 1}
+                rotation={p.rotation}
+              />
               <div className="flex w-full items-center justify-between font-mono text-[10px] text-slate-400">
                 <span>{translate(lang, 'pdf.pageLabel', { num: idx + 1 })}</span>
                 <span>{p.rotation}°</span>
