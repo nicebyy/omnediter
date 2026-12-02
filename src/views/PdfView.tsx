@@ -127,7 +127,7 @@ interface PdfPageCanvasProps {
     originalIndex: number,
     x: number,
     y: number,
-    preset?: { text: string; w?: number; h?: number; fontSize?: number }
+    preset?: { text: string; w?: number; h?: number; fontSize?: number; bgColor?: string }
   ) => void;
   onUpdateAnn: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnn: (id: string) => void;
@@ -283,6 +283,22 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     });
   };
 
+  const sampleBgHex = (normX: number, normY: number): string => {
+    const canvas = canvasRef.current;
+    if (!canvas) return '#ffffff';
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '#ffffff';
+    try {
+      const px = Math.max(0, Math.min(canvas.width - 1, Math.round(normX * canvas.width) - 2));
+      const py = Math.max(0, Math.min(canvas.height - 1, Math.round(normY * canvas.height)));
+      const d = ctx.getImageData(px, py, 1, 1).data;
+      const toHex = (n: number) => n.toString(16).padStart(2, '0');
+      return `#${toHex(d[0])}${toHex(d[1])}${toHex(d[2])}`;
+    } catch {
+      return '#ffffff';
+    }
+  };
+
   const commitInPlaceSelection = () => {
     if (!selectionPill) return;
     onPlaceText(pageMeta.originalIndex, selectionPill.x, selectionPill.y, {
@@ -290,6 +306,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       w: selectionPill.w,
       h: selectionPill.h,
       fontSize: selectionPill.fontSize,
+      bgColor: sampleBgHex(selectionPill.x, selectionPill.y),
     });
     window.getSelection()?.removeAllRanges();
     setSelectionPill(null);
@@ -303,7 +320,10 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     const rect = containerRef.current.getBoundingClientRect();
     const x = Math.max(0.02, Math.min(0.85, (e.clientX - rect.left) / rect.width));
     const y = Math.max(0.02, Math.min(0.92, (e.clientY - rect.top) / rect.height));
-    onPlaceText(pageMeta.originalIndex, x, y);
+    onPlaceText(pageMeta.originalIndex, x, y, {
+      text: '텍스트',
+      bgColor: sampleBgHex(x, y),
+    });
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -321,19 +341,18 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       Math.min(48, Math.round((Number.isFinite(computedPx) ? computedPx : spanRect.height) / zoom))
     );
 
+    const nx = Math.max(0, (spanRect.left - containerRect.left) / containerRect.width);
+    const ny = Math.max(0, (spanRect.top - containerRect.top) / containerRect.height);
+
     window.getSelection()?.removeAllRanges();
     setSelectionPill(null);
-    onPlaceText(
-      pageMeta.originalIndex,
-      Math.max(0, (spanRect.left - containerRect.left) / containerRect.width),
-      Math.max(0, (spanRect.top - containerRect.top) / containerRect.height),
-      {
-        text,
-        w: spanRect.width / containerRect.width,
-        h: spanRect.height / containerRect.height,
-        fontSize: baseFontSize,
-      }
-    );
+    onPlaceText(pageMeta.originalIndex, nx, ny, {
+      text,
+      w: spanRect.width / containerRect.width,
+      h: spanRect.height / containerRect.height,
+      fontSize: baseFontSize,
+      bgColor: sampleBgHex(nx, ny),
+    });
   };
 
   const startDrag = (e: React.PointerEvent, ann: PdfAnnotation) => {
@@ -460,56 +479,54 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         }
 
         return (
-          <div
+          <span
             key={ann.id}
-            onPointerDown={(e) => startDrag(e, ann)}
+            contentEditable
+            suppressContentEditableWarning
+            spellCheck={false}
+            ref={(el) => {
+              if (el && el.textContent !== ann.text && document.activeElement !== el) {
+                el.textContent = ann.text;
+              }
+              if (el && isSelected && document.activeElement !== el) {
+                el.focus();
+              }
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectAnn(ann.id);
+            }}
+            onInput={(e) => {
+              onUpdateAnn(ann.id, { text: e.currentTarget.textContent ?? '' });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') {
+                e.preventDefault();
+                onSelectAnn(null);
+                e.currentTarget.blur();
+              } else if (
+                (e.key === 'Backspace' || e.key === 'Delete') &&
+                (e.currentTarget.textContent ?? '') === ''
+              ) {
+                e.preventDefault();
+                onDeleteAnn(ann.id);
+              }
+            }}
             style={{
               left: `${ann.x * 100}%`,
               top: `${ann.y * 100}%`,
-              minWidth: ann.w ? `${ann.w * 100}%` : undefined,
-              minHeight: ann.h ? `${ann.h * 100}%` : undefined,
-              backgroundColor: ann.coverBg ? '#ffffff' : 'transparent',
+              minWidth: ann.w ? `${ann.w * 100}%` : '8px',
+              backgroundColor: ann.coverBg ? ann.bgColor ?? '#ffffff' : 'transparent',
+              color: ann.color,
+              fontSize: `${ann.fontSize * zoom}px`,
+              lineHeight: 1.05,
             }}
-            className={`absolute z-10 cursor-move ${
+            className={`absolute z-10 inline-block whitespace-pre text-left font-normal outline-none ${
               isSelected
-                ? 'ring-1 ring-[#00f3ff] shadow-[0_0_6px_rgba(0,243,255,0.35)]'
-                : 'hover:ring-1 hover:ring-[#00f3ff]/40'
+                ? 'border-b border-[#00f3ff]/70 caret-[#00f3ff]'
+                : 'border-b border-transparent'
             }`}
-          >
-            <input
-              value={ann.text}
-              autoFocus={isSelected}
-              size={Math.max(1, ann.text.length + 1)}
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              onFocus={() => onSelectAnn(ann.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') {
-                  onSelectAnn(null);
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-              onChange={(e) => onUpdateAnn(ann.id, { text: e.target.value })}
-              style={{
-                color: ann.color,
-                fontSize: `${ann.fontSize * zoom}px`,
-                lineHeight: 1.15,
-              }}
-              className="w-auto bg-transparent px-0.5 py-0 font-normal outline-none"
-            />
-            {isSelected && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDeleteAnn(ann.id);
-                }}
-                className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-0.5 text-white shadow"
-              >
-                <Trash2 className="h-2.5 w-2.5" />
-              </button>
-            )}
-          </div>
+          />
         );
       })}
 
@@ -619,18 +636,19 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     originalIndex: number,
     x: number,
     y: number,
-    preset?: { text: string; w?: number; h?: number; fontSize?: number }
+    preset?: { text: string; w?: number; h?: number; fontSize?: number; bgColor?: string }
   ) => {
     const ann: PdfAnnotation = {
       id: `txt-${Date.now()}`,
       pageIndex: originalIndex,
       type: 'text',
-      text: preset?.text ?? '텍스트 입력',
+      text: preset?.text ?? '텍스트',
       x,
       y,
       w: preset?.w,
       h: preset?.h,
       coverBg: true,
+      bgColor: preset?.bgColor ?? '#ffffff',
       fontSize: preset?.fontSize ?? 14,
       color: '#111827',
     };
@@ -961,6 +979,13 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
                 />
                 배경덮기
               </label>
+              <button
+                type="button"
+                onClick={() => deleteAnnotation(selectedAnn.id)}
+                className="rounded p-0.5 text-slate-400 hover:text-[#ff007f]"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
             </div>
           )}
 

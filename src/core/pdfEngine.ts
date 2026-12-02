@@ -193,12 +193,13 @@ export async function applyPdfEdits(
         const py = Math.max(4, Math.min(height - boxH, (1 - ann.y) * height - boxH));
 
         if (ann.coverBg) {
+          const [br, bg, bb] = ann.bgColor ? hexToRgbTuple(ann.bgColor) : [1, 1, 1];
           page.drawRectangle({
             x: px - 1,
             y: py - 1,
             width: boxW + 2,
             height: boxH + 2,
-            color: rgb(1, 1, 1),
+            color: rgb(br, bg, bb),
           });
         }
 

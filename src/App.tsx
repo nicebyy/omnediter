@@ -136,14 +136,15 @@ export const App: React.FC = () => {
     const onWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
+      e.stopPropagation();
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
       const current = useAppStore.getState().zoom;
       triggerZoomHud(current + delta);
     };
 
-    window.addEventListener('wheel', onWheel, { passive: false });
+    document.addEventListener('wheel', onWheel, { passive: false, capture: true });
     return () => {
-      window.removeEventListener('wheel', onWheel);
+      document.removeEventListener('wheel', onWheel, { capture: true });
       if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
     };
   }, []);

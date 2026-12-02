@@ -23,7 +23,8 @@ export interface PdfAnnotation {
   w?: number; // normalized 0..1 (for images)
   h?: number; // normalized 0..1 (for images)
   imageDataUrl?: string; // base64 data URL for PNG/JPEG
-  coverBg?: boolean; // opaque white cover behind text to replace existing PDF text
+  coverBg?: boolean; // opaque cover behind text to replace existing PDF text
+  bgColor?: string; // sampled background color (default #ffffff)
   fontSize: number;
   color: string;
 }
