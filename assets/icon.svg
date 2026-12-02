@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1020" />
+      <stop offset="100%" stop-color="#05070e" />
+    </linearGradient>
+    <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f3ff" />
+      <stop offset="100%" stop-color="#ff007f" />
+    </linearGradient>
+  </defs>
+  <!-- Rounded Dark Base -->
+  <rect x="12" y="12" width="232" height="232" rx="44" fill="url(#bgGrad)" stroke="#00f3ff" stroke-width="5" />
+  <!-- Document Folded Silhouette -->
+  <path
+    d="M72 48 H152 L192 88 V200 C192 206.6 186.6 212 180 212 H72 C65.4 212 60 206.6 60 200 V60 C60 53.4 65.4 48 72 48 Z"
+    fill="#0c1322"
+    stroke="url(#neonGrad)"
+    stroke-width="8"
+    stroke-linejoin="round"
+  />
+  <!-- Fold Corner -->
+  <path
+    d="M152 48 V88 H192"
+    fill="none"
+    stroke="#ff007f"
+    stroke-width="7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Clean Cyber Lines -->
+  <line x1="88" y1="118" x2="164" y2="118" stroke="#00f3ff" stroke-width="10" stroke-linecap="round" />
+  <line x1="88" y1="148" x2="152" y2="148" stroke="#00f3ff" stroke-opacity="0.7" stroke-width="10" stroke-linecap="round" />
+  <line x1="88" y1="178" x2="132" y2="178" stroke="#ff007f" stroke-width="10" stroke-linecap="round" />
+</svg>

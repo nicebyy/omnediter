@@ -1,0 +1,126 @@
+{
+  "name": "omniediter",
+  "productName": "OmniEditer",
+  "version": "1.0.0",
+  "description": "OmniEditer - Cyberpunk Multi-Format Desktop Document Editor (Markdown, PDF, HWP/HWPX, PPTX)",
+  "main": "dist-electron/main.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:electron": "concurrently -k \"vite\" \"wait-on tcp:5173 && npm run electron:start\"",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "electron:start": "npm run build:electron && electron .",
+    "build": "tsc -b && vite build && npm run build:electron",
+    "dist": "npm run build && electron-builder",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "keywords": [
+    "omniediter",
+    "markdown-editor",
+    "pdf-editor",
+    "hwp",
+    "pptx",
+    "cyberpunk",
+    "desktop-app",
+    "electron"
+  ],
+  "author": "nicebyy",
+  "license": "MIT",
+  "build": {
+    "appId": "com.nicebyy.omniediter",
+    "productName": "OmniEditer",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nicebyy",
+        "repo": "omnediter"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OmniEditer",
+      "artifactName": "OmniEditer-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "OmniEditer-Portable-${version}.${ext}"
+    }
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/lang-markdown": "^6.3.2",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/theme-one-dark": "^6.1.2",
+    "@codemirror/view": "^6.36.5",
+    "cfb": "^1.2.2",
+    "clsx": "^2.1.1",
+    "dompurify": "^3.2.4",
+    "highlight.js": "^11.11.1",
+    "jszip": "^3.10.1",
+    "katex": "^0.16.21",
+    "lucide-react": "^0.475.0",
+    "marked": "^15.0.7",
+    "pako": "^2.1.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
+    "pptxgenjs": "^3.12.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.0.2",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@types/dompurify": "^3.2.0",
+    "@types/katex": "^0.16.7",
+    "@types/node": "^22.13.5",
+    "@types/pako": "^2.0.3",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8",
+    "jsdom": "^26.0.0",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1",
+    "vitest": "^3.0.7",
+    "wait-on": "^8.0.2"
+  }
+}

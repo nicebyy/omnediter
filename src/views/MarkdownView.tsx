@@ -1,0 +1,271 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { EditorState } from '@codemirror/state';
+import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { markdown as markdownLang } from '@codemirror/lang-markdown';
+import { oneDark } from '@codemirror/theme-one-dark';
+import {
+  Bold,
+  Code2,
+  Columns2,
+  Eye,
+  Heading2,
+  Italic,
+  PenLine,
+  Quote,
+  Table,
+} from 'lucide-react';
+import { computeMarkdownStats, renderMarkdownHtml } from '../core/markdown';
+import { translate } from '../locales';
+import { useAppStore } from '../storage/appStore';
+import type { OpenDocument } from '../types/document';
+
+interface MarkdownViewProps {
+  doc: OpenDocument;
+}
+
+const cyberEditorTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    backgroundColor: '#070b14',
+    color: '#e2e8f0',
+    fontSize: '14.5px',
+    fontFamily: "'Share Tech Mono', 'Pretendard Variable', monospace",
+  },
+  '.cm-content': {
+    padding: '20px 18px',
+    caretColor: '#00f3ff',
+  },
+  '.cm-cursor': {
+    borderLeftColor: '#00f3ff',
+    borderLeftWidth: '2px',
+  },
+  '.cm-gutters': {
+    backgroundColor: '#05070e',
+    color: '#475569',
+    borderRight: '1px solid rgba(0, 243, 255, 0.15)',
+  },
+  '.cm-activeLine': {
+    backgroundColor: 'rgba(0, 243, 255, 0.06)',
+  },
+  '.cm-activeLineGutter': {
+    backgroundColor: 'rgba(0, 243, 255, 0.1)',
+    color: '#00f3ff',
+  },
+});
+
+export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
+  const { markdownViewMode, setMarkdownViewMode, updateMarkdownText, settings } =
+    useAppStore();
+  const lang = settings.language;
+
+  const editorHostRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const [syncScroll, setSyncScroll] = useState(true);
+
+  const text = doc.markdownText ?? '';
+  const stats = useMemo(() => computeMarkdownStats(text), [text]);
+  const renderedHtml = useMemo(() => renderMarkdownHtml(text), [text]);
+
+  useEffect(() => {
+    if (!editorHostRef.current || markdownViewMode === 'preview') return;
+
+    const state = EditorState.create({
+      doc: doc.markdownText ?? '',
+      extensions: [
+        lineNumbers(),
+        highlightActiveLine(),
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap]),
+        markdownLang(),
+        oneDark,
+        cyberEditorTheme,
+        EditorView.lineWrapping,
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            updateMarkdownText(doc.id, update.state.doc.toString());
+          }
+        }),
+      ],
+    });
+
+    const view = new EditorView({
+      state,
+      parent: editorHostRef.current,
+    });
+    viewRef.current = view;
+
+    const scroller = view.scrollDOM;
+    const handleScroll = () => {
+      if (!syncScroll || !previewRef.current) return;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      if (maxScroll <= 0) return;
+      const ratio = scroller.scrollTop / maxScroll;
+      const previewMax =
+        previewRef.current.scrollHeight - previewRef.current.clientHeight;
+      previewRef.current.scrollTop = ratio * previewMax;
+    };
+    scroller.addEventListener('scroll', handleScroll);
+
+    return () => {
+      scroller.removeEventListener('scroll', handleScroll);
+      view.destroy();
+      viewRef.current = null;
+    };
+    // Re-create CodeMirror when switching active doc or toggling out of preview-only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.id, markdownViewMode === 'preview']);
+
+  const insertSnippet = (before: string, after = '') => {
+    const view = viewRef.current;
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const selected = view.state.sliceDoc(sel.from, sel.to);
+    const replacement = `${before}${selected}${after}`;
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: replacement },
+      selection: { anchor: sel.from + before.length, head: sel.from + before.length + selected.length },
+    });
+    view.focus();
+  };
+
+  return (
+    <div className="flex h-full flex-col bg-[#05070e]">
+      {/* Markdown Sub-Toolbar */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-[#00f3ff]/20 bg-[#0a0f1d]/90 px-4 py-2">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setMarkdownViewMode('split')}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+              markdownViewMode === 'split'
+                ? 'border-[#00f3ff] bg-[#00f3ff]/15 text-[#00f3ff]'
+                : 'border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            {translate(lang, 'markdown.modeSplit')}
+          </button>
+          <button
+            onClick={() => setMarkdownViewMode('edit')}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+              markdownViewMode === 'edit'
+                ? 'border-[#00f3ff] bg-[#00f3ff]/15 text-[#00f3ff]'
+                : 'border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            {translate(lang, 'markdown.modeEdit')}
+          </button>
+          <button
+            onClick={() => setMarkdownViewMode('preview')}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+              markdownViewMode === 'preview'
+                ? 'border-[#00f3ff] bg-[#00f3ff]/15 text-[#00f3ff]'
+                : 'border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            {translate(lang, 'markdown.modePreview')}
+          </button>
+
+          {markdownViewMode !== 'preview' && (
+            <>
+              <div className="mx-1.5 h-4 w-px bg-slate-800" />
+              <button
+                onClick={() => insertSnippet('## ', '')}
+                title="Heading"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#00f3ff]"
+              >
+                <Heading2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => insertSnippet('**', '**')}
+                title="Bold"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#00f3ff]"
+              >
+                <Bold className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => insertSnippet('*', '*')}
+                title="Italic"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#00f3ff]"
+              >
+                <Italic className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => insertSnippet('> ', '')}
+                title="Quote"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#ff007f]"
+              >
+                <Quote className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => insertSnippet('```ts\n', '\n```')}
+                title="Code Block"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#00ff9d]"
+              >
+                <Code2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() =>
+                  insertSnippet('\n| Col 1 | Col 2 |\n| --- | --- |\n| Val 1 | Val 2 |\n')
+                }
+                title="Table"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-[#ffb800]"
+              >
+                <Table className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400">
+          {markdownViewMode === 'split' && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
+              <input
+                type="checkbox"
+                checked={syncScroll}
+                onChange={(e) => setSyncScroll(e.target.checked)}
+                className="accent-[#00f3ff]"
+              />
+              {translate(lang, 'markdown.syncScroll')}
+            </label>
+          )}
+          <span>{translate(lang, 'markdown.words', { count: stats.words })}</span>
+          <span>{translate(lang, 'markdown.lines', { count: stats.lines })}</span>
+          <span className="text-[#00f3ff]">
+            {translate(lang, 'markdown.readTime', { min: stats.readTimeMinutes })}
+          </span>
+        </div>
+      </div>
+
+      {/* Split / Single Workspace */}
+      <div className="flex min-h-0 flex-1">
+        {markdownViewMode !== 'preview' && (
+          <div
+            className={`no-print h-full overflow-hidden border-r border-[#00f3ff]/20 ${
+              markdownViewMode === 'split' ? 'w-1/2' : 'w-full'
+            }`}
+          >
+            <div ref={editorHostRef} className="h-full w-full" />
+          </div>
+        )}
+
+        {markdownViewMode !== 'edit' && (
+          <div
+            ref={previewRef}
+            className={`print-area h-full overflow-y-auto bg-[#05070e] px-8 py-8 ${
+              markdownViewMode === 'split' ? 'w-1/2' : 'w-full'
+            }`}
+          >
+            <article
+              className="omni-prose mx-auto max-w-3xl pb-24"
+              dangerouslySetInnerHTML={{ __html: renderedHtml }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

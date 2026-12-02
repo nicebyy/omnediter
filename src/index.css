@@ -1,0 +1,261 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/atom-one-dark.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: #05070e;
+    color: #f1f5f9;
+    font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    overflow: hidden;
+  }
+}
+
+/* Cyberpunk Neon Grid Background (from nicebyy.github.io) */
+.cyber-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(0, 243, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 0, 127, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Subtle CRT Scanlines */
+.cyber-scanlines::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%);
+  background-size: 100% 4px;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0.22;
+}
+
+/* Neon Glow Utilities */
+.neon-border-cyan {
+  border-color: rgba(0, 243, 255, 0.45);
+  box-shadow: 0 0 15px rgba(0, 243, 255, 0.18), inset 0 0 10px rgba(0, 243, 255, 0.06);
+}
+
+.neon-border-pink {
+  border-color: rgba(255, 0, 127, 0.45);
+  box-shadow: 0 0 15px rgba(255, 0, 127, 0.18), inset 0 0 10px rgba(255, 0, 127, 0.06);
+}
+
+.neon-text-cyan {
+  text-shadow: 0 0 8px rgba(0, 243, 255, 0.65), 0 0 18px rgba(0, 243, 255, 0.25);
+}
+
+.neon-text-pink {
+  text-shadow: 0 0 8px rgba(255, 0, 127, 0.65), 0 0 18px rgba(255, 0, 127, 0.25);
+}
+
+/* Cyber Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(5, 7, 14, 0.85);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 243, 255, 0.25);
+  border-radius: 9999px;
+  border: 1px solid rgba(0, 243, 255, 0.35);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 243, 255, 0.65);
+  box-shadow: 0 0 8px rgba(0, 243, 255, 0.7);
+}
+
+/* Electron Frameless Drag Region */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* LEAF-READER Inspired Cyberpunk Markdown Typography */
+.omni-prose {
+  color: #e2e8f0;
+  line-height: 1.78;
+  font-size: 15.5px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.omni-prose h1,
+.omni-prose h2,
+.omni-prose h3,
+.omni-prose h4 {
+  color: #ffffff;
+  font-weight: 700;
+  margin-top: 1.75em;
+  margin-bottom: 0.65em;
+  line-height: 1.35;
+}
+
+.omni-prose h1 {
+  font-size: 1.9em;
+  border-bottom: 1px solid rgba(0, 243, 255, 0.35);
+  padding-bottom: 0.35em;
+  text-shadow: 0 0 12px rgba(0, 243, 255, 0.3);
+}
+
+.omni-prose h2 {
+  font-size: 1.45em;
+  color: #00f3ff;
+  border-bottom: 1px solid rgba(0, 243, 255, 0.18);
+  padding-bottom: 0.25em;
+}
+
+.omni-prose h3 {
+  font-size: 1.2em;
+  color: #ff79c6;
+}
+
+.omni-prose p {
+  margin: 0.9em 0;
+}
+
+.omni-prose a {
+  color: #00f3ff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.omni-prose blockquote {
+  margin: 1.1em 0;
+  padding: 0.7em 1.1em;
+  border-left: 3px solid #ff007f;
+  background: rgba(255, 0, 127, 0.08);
+  border-radius: 0 8px 8px 0;
+  color: #cbd5e1;
+}
+
+.omni-prose ul,
+.omni-prose ol {
+  margin: 0.8em 0;
+  padding-left: 1.6em;
+}
+
+.omni-prose ul {
+  list-style-type: disc;
+}
+
+.omni-prose ol {
+  list-style-type: decimal;
+}
+
+.omni-prose li {
+  margin: 0.3em 0;
+}
+
+.omni-prose code:not(.hljs) {
+  background: rgba(0, 243, 255, 0.1);
+  color: #00f3ff;
+  border: 1px solid rgba(0, 243, 255, 0.22);
+  padding: 0.15em 0.42em;
+  border-radius: 5px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.9em;
+}
+
+.omni-prose .omni-code-wrap {
+  position: relative;
+  margin: 1.2em 0;
+  border: 1px solid rgba(0, 243, 255, 0.25);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0a0f1d;
+}
+
+.omni-prose .omni-code-lang {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  font-size: 11px;
+  font-family: 'Share Tech Mono', monospace;
+  text-transform: uppercase;
+  color: #00f3ff;
+  opacity: 0.75;
+}
+
+.omni-prose pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.omni-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.2em 0;
+  font-size: 14px;
+}
+
+.omni-prose th,
+.omni-prose td {
+  border: 1px solid rgba(0, 243, 255, 0.22);
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.omni-prose th {
+  background: rgba(0, 243, 255, 0.1);
+  color: #00f3ff;
+  font-weight: 600;
+}
+
+.omni-prose hr {
+  border: none;
+  border-top: 1px solid rgba(0, 243, 255, 0.25);
+  margin: 1.8em 0;
+}
+
+/* Clean White-Paper Print Stylesheet */
+@media print {
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #111111 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .no-print,
+  .cyber-scanlines::before {
+    display: none !important;
+  }
+
+  .print-area {
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .omni-prose,
+  .omni-prose * {
+    color: #111111 !important;
+    text-shadow: none !important;
+    border-color: #cccccc !important;
+    background: transparent !important;
+  }
+}

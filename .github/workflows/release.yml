@@ -1,0 +1,142 @@
+name: Release Desktop App
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # 1. 품질 검증 게이트 (단위 및 통합 테스트 100% 통과 + 프로덕션 빌드 검증)
+  test-and-lint:
+    name: Test & Quality Gate
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Unit & Component Tests
+        run: npm test
+
+      - name: Verify Production Build
+        run: npm run build
+
+  # 2. Windows 배포용 인스톨러 & 포터블 빌드 및 GitHub Release 자동 발행
+  release:
+    name: Build & Publish Release
+    needs: test-and-lint
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code with Full History
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Determine Release Tag and Version
+        id: vars
+        shell: pwsh
+        run: |
+          git fetch --tags
+          $pkg = Get-Content -Raw -Path package.json | ConvertFrom-Json
+          $baseVer = "v" + $pkg.version
+          $tagExists = git tag -l $baseVer
+
+          if ($tagExists) {
+            $allTags = git tag -l
+            $semverTags = $allTags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' }
+            $parts = $pkg.version.Split('.')
+            $major = [int]$parts[0]
+            $minor = [int]$parts[1]
+            $matchingPatches = $semverTags | Where-Object { $_ -match "^v$major\.$minor\.(\d+)$" } | ForEach-Object { [int]$Matches[1] }
+            $maxPatch = ($matchingPatches | Measure-Object -Maximum).Maximum
+            $nextPatch = $maxPatch + 1
+            $newVer = "$major.$minor.$nextPatch"
+            $relTag = "v$newVer"
+
+            Write-Host "Tag $baseVer already exists. Auto-incremented to $relTag"
+
+            $pkg.version = $newVer
+            $pkg | ConvertTo-Json -Depth 10 | Set-Content -Path package.json -Encoding utf8
+
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add package.json
+            git commit -m "chore(release): auto-bump version to $newVer [skip ci]"
+            git push origin main
+          } else {
+            $relTag = $baseVer
+            $newVer = $pkg.version
+            Write-Host "Using target version tag: $relTag"
+          }
+
+          Write-Host "Final Release Tag: $relTag"
+          "release_tag=$relTag" >> $env:GITHUB_OUTPUT
+          "version=$newVer" >> $env:GITHUB_OUTPUT
+
+      - name: Build Application
+        run: npm run build
+
+      - name: Package Windows Installer & Portable Binary
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win nsis portable
+
+      - name: Generate Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path release -Filter "*.exe" | ForEach-Object {
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash
+            "$hash  $($_.Name)" | Out-File -FilePath release/checksums.txt -Append -Encoding utf8
+          }
+          Write-Host "Generated release/checksums.txt:"
+          Get-Content release/checksums.txt
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.vars.outputs.release_tag }}
+          name: "OmniEditer ${{ steps.vars.outputs.release_tag }}"
+          body: |
+            ## ⚡ OmniEditer ${{ steps.vars.outputs.release_tag }}
+
+            사이버펑크 감성의 올인원 데스크톱 문서 편집기 자동 배포 릴리스입니다.
+            (Markdown 좌우 분할 편집 · PDF 병합/편집/인쇄 · HWP/HWPX · PPTX 지원)
+
+            ### 📦 배포 파일 안내
+            - **설치형 (NSIS Installer)**: `OmniEditer-Setup-*.exe` (바탕화면 및 시작 메뉴 바로가기 자동 생성)
+            - **무설치형 (Portable)**: `OmniEditer-Portable-*.exe` (설치 없이 즉시 단독 실행 가능)
+
+            ### 🛡️ 무결성 검증 (SHA256 Checksums)
+            하단의 `checksums.txt` 파일에서 각 실행 파일의 SHA256 해시값을 확인하실 수 있습니다.
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+            release/checksums.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

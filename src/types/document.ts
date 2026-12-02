@@ -1,0 +1,107 @@
+export type DocumentKind = 'markdown' | 'pdf' | 'hwp' | 'pptx';
+
+export type MarkdownViewMode = 'split' | 'edit' | 'preview';
+
+export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
+
+export type LanguageCode = 'ko' | 'en';
+
+export interface TocItem {
+  id: string;
+  level: number;
+  text: string;
+  line: number;
+}
+
+export interface PdfAnnotation {
+  id: string;
+  pageIndex: number;
+  type: 'text' | 'stamp' | 'watermark';
+  text: string;
+  x: number; // normalized 0..1
+  y: number; // normalized 0..1
+  fontSize: number;
+  color: string;
+}
+
+export interface PdfPageMeta {
+  id: string;
+  originalIndex: number;
+  rotation: number; // 0 | 90 | 180 | 270
+  deleted: boolean;
+  width: number;
+  height: number;
+}
+
+export interface HwpBlock {
+  id: string;
+  type: 'heading' | 'paragraph' | 'table' | 'quote';
+  text: string;
+  rows?: string[][];
+  align?: 'left' | 'center' | 'right';
+}
+
+export interface HwpDocumentData {
+  format: 'hwp' | 'hwpx';
+  title: string;
+  blocks: HwpBlock[];
+  rawNotice?: string;
+}
+
+export interface PptElement {
+  id: string;
+  kind: 'title' | 'body' | 'shape';
+  text: string;
+  x: number; // percentage 0..100
+  y: number; // percentage 0..100
+  w: number; // percentage 0..100
+  h: number; // percentage 0..100
+  color: string;
+  fontSize: number;
+  bold?: boolean;
+}
+
+export interface PptSlide {
+  id: string;
+  index: number;
+  background: string;
+  notes: string;
+  elements: PptElement[];
+}
+
+export interface PptDocumentData {
+  title: string;
+  slides: PptSlide[];
+}
+
+export interface RecentFileEntry {
+  path: string;
+  name: string;
+  kind: DocumentKind;
+  lastOpenedAt: number;
+}
+
+export interface AppSettings {
+  language: LanguageCode;
+  autosaveEnabled: boolean;
+  sidebarOpen: boolean;
+  scanlinesEnabled: boolean;
+  fontSize: number;
+}
+
+export interface OpenDocument {
+  id: string;
+  name: string;
+  path: string | null;
+  kind: DocumentKind;
+  isDirty: boolean;
+  saveStatus: SaveStatus;
+  lastSavedAt: number | null;
+  // Content payloads by kind
+  markdownText?: string;
+  pdfBytes?: Uint8Array;
+  pdfPages?: PdfPageMeta[];
+  pdfAnnotations?: PdfAnnotation[];
+  hwpData?: HwpDocumentData;
+  pptData?: PptDocumentData;
+}
