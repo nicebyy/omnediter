@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CyberCat } from './components/CyberCat';
 import { EmptyState } from './components/EmptyState';
+import { FindReplaceBar } from './components/FindReplaceBar';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -23,20 +24,38 @@ export const App: React.FC = () => {
     printActiveDocument,
   } = useAppStore();
 
+  const [findOpen, setFindOpen] = useState(false);
+  const [showReplace, setShowReplace] = useState(false);
+
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
 
-  // Global keyboard shortcuts (Ctrl+S, Ctrl+O, Ctrl+P)
+  // Global keyboard shortcuts (Ctrl+S, Ctrl+O, Ctrl+P, Ctrl+F, Ctrl+R)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+
+      if (key === 's') {
         e.preventDefault();
         if (activeDocId) void saveDocument(activeDocId, e.shiftKey);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+      } else if (key === 'o') {
         e.preventDefault();
         void openFileViaDialog();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+      } else if (key === 'p') {
         e.preventDefault();
         void printActiveDocument();
+      } else if (key === 'f') {
+        e.preventDefault();
+        if (activeDocId) {
+          setFindOpen(true);
+          setShowReplace(false);
+        }
+      } else if (key === 'r') {
+        e.preventDefault();
+        if (activeDocId) {
+          setFindOpen(true);
+          setShowReplace(true);
+        }
       }
     };
 
@@ -44,7 +63,6 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeDocId, openFileViaDialog, printActiveDocument, saveDocument]);
 
-  // Global drag-and-drop file opener
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     const files = Array.from(e.dataTransfer.files);
@@ -66,6 +84,12 @@ export const App: React.FC = () => {
     >
       <TopBar />
       <Sidebar />
+      <FindReplaceBar
+        open={findOpen}
+        showReplace={showReplace}
+        onToggleReplace={setShowReplace}
+        onClose={() => setFindOpen(false)}
+      />
 
       <main
         className={`h-[calc(100vh-4.75rem)] mt-12 transition-all duration-200 ${

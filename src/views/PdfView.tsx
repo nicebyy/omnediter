@@ -573,6 +573,17 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     pageRefs.current[idx]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const idx = (e as CustomEvent<{ pageIndex: number }>).detail?.pageIndex;
+      if (typeof idx === 'number') {
+        scrollToPage(idx);
+      }
+    };
+    window.addEventListener('omni:pdf-jump-page', onJump);
+    return () => window.removeEventListener('omni:pdf-jump-page', onJump);
+  }, []);
+
   return (
     <div className="flex h-full flex-col bg-[#05070e]">
       {/* Acrobat PDF Edit Toolbar */}

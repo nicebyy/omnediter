@@ -121,6 +121,18 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.id, markdownViewMode === 'preview']);
 
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    const next = doc.markdownText ?? '';
+    if (current !== next) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: next },
+      });
+    }
+  }, [doc.markdownText]);
+
   const insertSnippet = (before: string, after = '') => {
     const view = viewRef.current;
     if (!view) return;
