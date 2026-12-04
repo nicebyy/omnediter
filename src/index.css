@@ -253,6 +253,7 @@
   overflow: clip;
   opacity: 1;
   line-height: 1;
+  font-family: sans-serif;
   text-align: initial;
   transform-origin: 0 0;
   user-select: text;
@@ -267,6 +268,10 @@
   white-space: pre;
   cursor: text;
   transform-origin: 0% 0%;
+}
+
+.textLayer.pdf-text-layer br::selection {
+  background: transparent;
 }
 
 .textLayer.pdf-text-layer > :not(.markedContent),

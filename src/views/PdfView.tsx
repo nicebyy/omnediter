@@ -247,7 +247,16 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
           viewport,
         });
         await textLayer.render();
-        if (!cancelled) setTextRenderedTick((t) => t + 1);
+        if (!cancelled) {
+          layerEl.querySelectorAll('span').forEach((span) => {
+            const raw = span.textContent ?? '';
+            if (raw.length >= 2 && raw.trim() === '') {
+              span.style.userSelect = 'none';
+              span.style.pointerEvents = 'none';
+            }
+          });
+          setTextRenderedTick((t) => t + 1);
+        }
       } catch {
         // Ignore cancellation
       }
