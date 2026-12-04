@@ -310,30 +310,38 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       return;
     }
     const containerRect = containerRef.current.getBoundingClientRect();
-    const selRect = range.getBoundingClientRect();
-    if (selRect.width <= 0 || selRect.height <= 0) {
+    const clientRects = Array.from(range.getClientRects()).filter(
+      (r) => r.width > 1 && r.height > 2
+    );
+    const baseRect = clientRects[0] ?? range.getBoundingClientRect();
+    if (baseRect.width <= 0 || baseRect.height <= 0) {
       setSelectionPill(null);
       return;
     }
 
-    const anchorEl =
-      range.startContainer.nodeType === Node.TEXT_NODE
-        ? range.startContainer.parentElement
-        : (range.startContainer as HTMLElement);
-    const computedPx = anchorEl
-      ? parseFloat(window.getComputedStyle(anchorEl).fontSize)
-      : selRect.height;
+    // Merge rects belonging to the first selected visual line only so multi-line drags don't wipe out borders
+    const sameLineRects = clientRects.filter(
+      (r) => Math.abs(r.top - baseRect.top) < baseRect.height * 0.65
+    );
+    const left = Math.min(...sameLineRects.map((r) => r.left));
+    const top = Math.min(...sameLineRects.map((r) => r.top));
+    const right = Math.max(...sameLineRects.map((r) => r.right));
+    const bottom = Math.max(...sameLineRects.map((r) => r.bottom));
+    const lineW = right - left;
+    const lineH = bottom - top;
+
+    const firstLineText = text.split(/\r?\n/)[0]?.trim() || text;
     const baseFontSize = Math.max(
-      9,
-      Math.min(48, Math.round((Number.isFinite(computedPx) ? computedPx : selRect.height) / zoom))
+      8,
+      Math.min(48, Math.round((lineH * 0.82) / zoom))
     );
 
     setSelectionPill({
-      text,
-      x: Math.max(0, (selRect.left - containerRect.left) / containerRect.width),
-      y: Math.max(0, (selRect.top - containerRect.top) / containerRect.height),
-      w: Math.min(0.95, selRect.width / containerRect.width),
-      h: Math.min(0.95, selRect.height / containerRect.height),
+      text: firstLineText,
+      x: Math.max(0, (left - containerRect.left) / containerRect.width),
+      y: Math.max(0, (top - containerRect.top) / containerRect.height),
+      w: Math.min(0.95, lineW / containerRect.width),
+      h: Math.min(0.95, lineH / containerRect.height),
       fontSize: baseFontSize,
     });
   };
@@ -344,11 +352,20 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return '#ffffff';
     try {
-      const px = Math.max(0, Math.min(canvas.width - 1, Math.round(normX * canvas.width) - 2));
-      const py = Math.max(0, Math.min(canvas.height - 1, Math.round(normY * canvas.height)));
-      const d = ctx.getImageData(px, py, 1, 1).data;
+      const cx = Math.max(2, Math.min(canvas.width - 3, Math.round(normX * canvas.width) - 2));
+      const cy = Math.max(2, Math.min(canvas.height - 3, Math.round(normY * canvas.height)));
+      const data = ctx.getImageData(cx - 2, cy - 2, 5, 5).data;
+      let bestSum = -1;
+      let bestRgb: [number, number, number] = [255, 255, 255];
+      for (let i = 0; i < data.length; i += 4) {
+        const sum = data[i] + data[i + 1] + data[i + 2];
+        if (sum > bestSum) {
+          bestSum = sum;
+          bestRgb = [data[i], data[i + 1], data[i + 2]];
+        }
+      }
       const toHex = (n: number) => n.toString(16).padStart(2, '0');
-      return `#${toHex(d[0])}${toHex(d[1])}${toHex(d[2])}`;
+      return `#${toHex(bestRgb[0])}${toHex(bestRgb[1])}${toHex(bestRgb[2])}`;
     } catch {
       return '#ffffff';
     }
@@ -470,10 +487,9 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 
     const containerRect = containerRef.current.getBoundingClientRect();
     const spanRect = target.getBoundingClientRect();
-    const computedPx = parseFloat(window.getComputedStyle(target).fontSize);
     const baseFontSize = Math.max(
-      9,
-      Math.min(48, Math.round((Number.isFinite(computedPx) ? computedPx : spanRect.height) / zoom))
+      8,
+      Math.min(48, Math.round((spanRect.height * 0.82) / zoom))
     );
 
     const nx = Math.max(0, (spanRect.left - containerRect.left) / containerRect.width);
@@ -747,70 +763,84 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         }
 
         return (
-          <div
-            key={ann.id}
-            style={{
-              left: `${ann.x * 100}%`,
-              top: `${ann.y * 100}%`,
-            }}
-            className="absolute z-10 inline-block"
-          >
-            {isSelected && (
-              <button
-                type="button"
-                onPointerDown={(e) => startDrag(e, ann)}
-                onMouseDown={(e) => e.preventDefault()}
-                className="no-print absolute -top-5 left-0 flex cursor-move items-center gap-0.5 rounded bg-[#0a0f1d] px-1 py-0.5 text-[10px] text-[#00f3ff] shadow ring-1 ring-[#00f3ff]/60"
-              >
-                <Move className="h-2.5 w-2.5" />
-              </button>
+          <React.Fragment key={ann.id}>
+            {ann.coverBg && ann.w && ann.h && (
+              <div
+                style={{
+                  left: `${ann.x * 100}%`,
+                  top: `${ann.y * 100}%`,
+                  width: `${ann.w * 100}%`,
+                  height: `${ann.h * 100}%`,
+                  backgroundColor: ann.bgColor ?? '#ffffff',
+                }}
+                className="pointer-events-none absolute z-10"
+              />
             )}
-            <span
-              contentEditable
-              suppressContentEditableWarning
-              spellCheck={false}
-              ref={(el) => {
-                if (el && el.textContent !== ann.text) {
-                  el.textContent = ann.text;
-                }
-                if (el && isSelected && document.activeElement !== el) {
-                  el.focus();
-                }
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectAnn(ann.id);
-              }}
-              onInput={(e) => {
-                onUpdateAnn(ann.id, { text: e.currentTarget.textContent ?? '' });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') {
-                  e.preventDefault();
-                  onSelectAnn(null);
-                  e.currentTarget.blur();
-                } else if (
-                  (e.key === 'Backspace' || e.key === 'Delete') &&
-                  (e.currentTarget.textContent ?? '') === ''
-                ) {
-                  e.preventDefault();
-                  onDeleteAnn(ann.id);
-                }
-              }}
+            <div
               style={{
-                minWidth: ann.w ? `${ann.w * 100}%` : '8px',
-                backgroundColor: ann.coverBg ? ann.bgColor ?? '#ffffff' : 'transparent',
-                color: ann.color,
-                fontSize: `${ann.fontSize * zoom}px`,
-                lineHeight: 1.05,
+                left: `${ann.x * 100}%`,
+                top: `${ann.y * 100}%`,
               }}
-              className={`inline-block whitespace-pre text-left font-normal outline-none ${
-                isSelected
-                  ? 'border-b border-[#00f3ff]/70 caret-[#00f3ff]'
-                  : 'border-b border-transparent'
-              }`}
-            />
-          </div>
+              className="absolute z-10 inline-block"
+            >
+              {isSelected && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => startDrag(e, ann)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="no-print absolute -top-5 left-0 flex cursor-move items-center gap-0.5 rounded bg-[#0a0f1d] px-1 py-0.5 text-[10px] text-[#00f3ff] shadow ring-1 ring-[#00f3ff]/60"
+                >
+                  <Move className="h-2.5 w-2.5" />
+                </button>
+              )}
+              <span
+                contentEditable
+                suppressContentEditableWarning
+                spellCheck={false}
+                ref={(el) => {
+                  if (el && el.textContent !== ann.text) {
+                    el.textContent = ann.text;
+                  }
+                  if (el && isSelected && document.activeElement !== el) {
+                    el.focus();
+                  }
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectAnn(ann.id);
+                }}
+                onInput={(e) => {
+                  onUpdateAnn(ann.id, { text: e.currentTarget.textContent ?? '' });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') {
+                    e.preventDefault();
+                    onSelectAnn(null);
+                    e.currentTarget.blur();
+                  } else if (
+                    (e.key === 'Backspace' || e.key === 'Delete') &&
+                    (e.currentTarget.textContent ?? '') === ''
+                  ) {
+                    e.preventDefault();
+                    onDeleteAnn(ann.id);
+                  }
+                }}
+                style={{
+                  minWidth: '6px',
+                  padding: '0 1px',
+                  backgroundColor: ann.coverBg ? ann.bgColor ?? '#ffffff' : 'transparent',
+                  color: ann.color,
+                  fontSize: `${ann.fontSize * zoom}px`,
+                  lineHeight: 1,
+                }}
+                className={`inline-block whitespace-pre text-left font-normal outline-none ${
+                  isSelected
+                    ? 'border-b border-[#00f3ff]/70 caret-[#00f3ff]'
+                    : 'border-b border-transparent'
+                }`}
+              />
+            </div>
+          </React.Fragment>
         );
       })}
 
