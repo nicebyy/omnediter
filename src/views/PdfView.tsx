@@ -133,7 +133,14 @@ interface PdfPageCanvasProps {
     originalIndex: number,
     x: number,
     y: number,
-    preset?: { text: string; w?: number; h?: number; fontSize?: number; bgColor?: string }
+    preset?: {
+      text: string;
+      w?: number;
+      h?: number;
+      fontSize?: number;
+      bgColor?: string;
+      color?: string;
+    }
   ) => void;
   onUpdateAnn: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnn: (id: string) => void;
@@ -171,6 +178,17 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     h: number;
   } | null>(null);
   const [draftPoints, setDraftPoints] = useState<Array<{ x: number; y: number }> | null>(null);
+  const [inlineDraft, setInlineDraft] = useState<{
+    initialText: string;
+    text: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    fontSize: number;
+    bgColor: string;
+    color: string;
+  } | null>(null);
   const [selectionPill, setSelectionPill] = useState<{
     text: string;
     x: number;
@@ -330,10 +348,17 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     const lineW = right - left;
     const lineH = bottom - top;
 
+    const anchorEl =
+      range.startContainer.nodeType === Node.TEXT_NODE
+        ? range.startContainer.parentElement
+        : (range.startContainer as HTMLElement);
+    const computedPx = anchorEl ? parseFloat(window.getComputedStyle(anchorEl).fontSize) : NaN;
+    const rawPx = Number.isFinite(computedPx) && computedPx > 4 ? computedPx : lineH * 0.8;
+
     const firstLineText = text.split(/\r?\n/)[0]?.trim() || text;
     const baseFontSize = Math.max(
       8,
-      Math.min(48, Math.round((lineH * 0.82) / zoom))
+      Math.min(48, Math.round((rawPx / zoom) * 10) / 10)
     );
 
     setSelectionPill({
@@ -371,17 +396,64 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     }
   };
 
+  const sampleFgHex = (normX: number, normY: number, normW: number, normH: number): string => {
+    const canvas = canvasRef.current;
+    if (!canvas) return '#111827';
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '#111827';
+    try {
+      const x0 = Math.max(0, Math.floor(normX * canvas.width));
+      const y0 = Math.max(0, Math.floor(normY * canvas.height));
+      const w = Math.max(1, Math.min(canvas.width - x0, Math.ceil(normW * canvas.width)));
+      const h = Math.max(1, Math.min(canvas.height - y0, Math.ceil(normH * canvas.height)));
+      const data = ctx.getImageData(x0, y0, w, h).data;
+      let darkestSum = 999;
+      let darkest: [number, number, number] = [17, 24, 39];
+      for (let i = 0; i < data.length; i += 4) {
+        const sum = data[i] + data[i + 1] + data[i + 2];
+        if (sum < darkestSum) {
+          darkestSum = sum;
+          darkest = [data[i], data[i + 1], data[i + 2]];
+        }
+      }
+      if (darkestSum > 450) return '#111827';
+      const toHex = (n: number) => n.toString(16).padStart(2, '0');
+      return `#${toHex(darkest[0])}${toHex(darkest[1])}${toHex(darkest[2])}`;
+    } catch {
+      return '#111827';
+    }
+  };
+
   const commitInPlaceSelection = () => {
     if (!selectionPill) return;
-    onPlaceText(pageMeta.originalIndex, selectionPill.x, selectionPill.y, {
+    setInlineDraft({
+      initialText: selectionPill.text,
       text: selectionPill.text,
+      x: selectionPill.x,
+      y: selectionPill.y,
       w: selectionPill.w,
       h: selectionPill.h,
       fontSize: selectionPill.fontSize,
       bgColor: sampleBgHex(selectionPill.x, selectionPill.y),
+      color: sampleFgHex(selectionPill.x, selectionPill.y, selectionPill.w, selectionPill.h),
     });
     window.getSelection()?.removeAllRanges();
     setSelectionPill(null);
+  };
+
+  const commitInlineDraft = (finalText: string) => {
+    if (!inlineDraft) return;
+    if (finalText && finalText !== inlineDraft.initialText) {
+      onPlaceText(pageMeta.originalIndex, inlineDraft.x, inlineDraft.y, {
+        text: finalText,
+        w: inlineDraft.w,
+        h: inlineDraft.h,
+        fontSize: inlineDraft.fontSize,
+        bgColor: inlineDraft.bgColor,
+        color: inlineDraft.color,
+      });
+    }
+    setInlineDraft(null);
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -487,22 +559,30 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 
     const containerRect = containerRef.current.getBoundingClientRect();
     const spanRect = target.getBoundingClientRect();
+    const computedPx = parseFloat(window.getComputedStyle(target).fontSize);
+    const rawPx = Number.isFinite(computedPx) && computedPx > 4 ? computedPx : spanRect.height * 0.8;
     const baseFontSize = Math.max(
       8,
-      Math.min(48, Math.round((spanRect.height * 0.82) / zoom))
+      Math.min(48, Math.round((rawPx / zoom) * 10) / 10)
     );
 
     const nx = Math.max(0, (spanRect.left - containerRect.left) / containerRect.width);
     const ny = Math.max(0, (spanRect.top - containerRect.top) / containerRect.height);
+    const nw = spanRect.width / containerRect.width;
+    const nh = spanRect.height / containerRect.height;
 
     window.getSelection()?.removeAllRanges();
     setSelectionPill(null);
-    onPlaceText(pageMeta.originalIndex, nx, ny, {
+    setInlineDraft({
+      initialText: text,
       text,
-      w: spanRect.width / containerRect.width,
-      h: spanRect.height / containerRect.height,
+      x: nx,
+      y: ny,
+      w: nw,
+      h: nh,
       fontSize: baseFontSize,
       bgColor: sampleBgHex(nx, ny),
+      color: sampleFgHex(nx, ny, nw, nh),
     });
   };
 
@@ -780,8 +860,11 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
               style={{
                 left: `${ann.x * 100}%`,
                 top: `${ann.y * 100}%`,
+                height: ann.h ? `${ann.h * 100}%` : undefined,
+                display: 'inline-flex',
+                alignItems: 'center',
               }}
-              className="absolute z-10 inline-block"
+              className="absolute z-10"
             >
               {isSelected && (
                 <button
@@ -831,6 +914,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                   backgroundColor: ann.coverBg ? ann.bgColor ?? '#ffffff' : 'transparent',
                   color: ann.color,
                   fontSize: `${ann.fontSize * zoom}px`,
+                  fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Pretendard Variable', sans-serif",
                   lineHeight: 1,
                 }}
                 className={`inline-block whitespace-pre text-left font-normal outline-none ${
@@ -843,6 +927,68 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
           </React.Fragment>
         );
       })}
+
+      {/* Transient Inline Edit Draft (cancels cleanly on Esc or unchanged blur) */}
+      {inlineDraft && (
+        <>
+          <div
+            style={{
+              left: `${inlineDraft.x * 100}%`,
+              top: `${inlineDraft.y * 100}%`,
+              width: `${inlineDraft.w * 100}%`,
+              height: `${inlineDraft.h * 100}%`,
+              backgroundColor: inlineDraft.bgColor,
+            }}
+            className="pointer-events-none absolute z-20"
+          />
+          <div
+            style={{
+              left: `${inlineDraft.x * 100}%`,
+              top: `${inlineDraft.y * 100}%`,
+              height: `${inlineDraft.h * 100}%`,
+              display: 'inline-flex',
+              alignItems: 'center',
+            }}
+            className="absolute z-20"
+          >
+            <span
+              contentEditable
+              suppressContentEditableWarning
+              spellCheck={false}
+              ref={(el) => {
+                if (el && el.dataset.init !== '1') {
+                  el.dataset.init = '1';
+                  el.textContent = inlineDraft.text;
+                  el.focus();
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setInlineDraft(null);
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitInlineDraft(e.currentTarget.textContent ?? '');
+                }
+              }}
+              onBlur={(e) => {
+                commitInlineDraft(e.currentTarget.textContent ?? '');
+              }}
+              style={{
+                minWidth: '6px',
+                padding: '0 1px',
+                backgroundColor: inlineDraft.bgColor,
+                color: inlineDraft.color,
+                fontSize: `${inlineDraft.fontSize * zoom}px`,
+                fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Pretendard Variable', sans-serif",
+                lineHeight: 1,
+              }}
+              className="inline-block whitespace-pre border-b border-[#00f3ff] text-left font-normal caret-[#00f3ff] outline-none"
+            />
+          </div>
+        </>
+      )}
 
       {pageMeta.deleted && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70 font-mono text-lg font-bold text-[#ff007f]">
@@ -958,7 +1104,14 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     originalIndex: number,
     x: number,
     y: number,
-    preset?: { text: string; w?: number; h?: number; fontSize?: number; bgColor?: string }
+    preset?: {
+      text: string;
+      w?: number;
+      h?: number;
+      fontSize?: number;
+      bgColor?: string;
+      color?: string;
+    }
   ) => {
     const ann: PdfAnnotation = {
       id: `txt-${Date.now()}`,
@@ -972,7 +1125,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
       coverBg: true,
       bgColor: preset?.bgColor ?? '#ffffff',
       fontSize: preset?.fontSize ?? 14,
-      color: '#111827',
+      color: preset?.color ?? '#111827',
     };
     updatePdfState(doc.id, pages, [...annotations, ann]);
     setSelectedAnnId(ann.id);
