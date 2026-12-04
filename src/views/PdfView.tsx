@@ -27,7 +27,7 @@ import {
 import { translate } from '../locales';
 import { useAppStore } from '../storage/appStore';
 import { pickFilesInBrowser, pickImageAsDataUrl } from '../utils/filePicker';
-import type { OpenDocument, PdfAnnotation, PdfPageMeta } from '../types/document';
+import type { LanguageCode, OpenDocument, PdfAnnotation, PdfPageMeta } from '../types/document';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -51,32 +51,38 @@ const PDF_FONT_OPTIONS = [
 
 interface TextItemMeta {
   str: string;
+  normY: number;
   fontSizePt: number;
   fontFamily: string;
   fontWeight: 'normal' | 'bold';
+  displayFontName: string;
 }
 
 function mapPdfFont(rawFontName: string, styleFontFamily?: string): {
   fontFamily: string;
   fontWeight: 'normal' | 'bold';
+  displayFontName: string;
 } {
-  const name = rawFontName.toLowerCase();
+  const cleaned = rawFontName.replace(/^[A-Z]{6}\+/, '').trim();
+  const isObfuscated = !cleaned || /^g_d\d+_f\d+$/i.test(cleaned);
+  const displayFontName = isObfuscated ? styleFontFamily || 'sans-serif' : cleaned;
+  const name = cleaned.toLowerCase();
   const fontWeight: 'normal' | 'bold' = /bold|black|heavy|demi|700|800/i.test(rawFontName)
     ? 'bold'
     : 'normal';
   if (/batang|myeongjo|gungsuh|times|georgia/i.test(name) || styleFontFamily === 'serif') {
-    return { fontFamily: PDF_FONT_BATANG, fontWeight };
+    return { fontFamily: PDF_FONT_BATANG, fontWeight, displayFontName };
   }
   if (/gulim/i.test(name)) {
-    return { fontFamily: PDF_FONT_GULIM, fontWeight };
+    return { fontFamily: PDF_FONT_GULIM, fontWeight, displayFontName };
   }
   if (/dotum|hcrdotum|hygothic/i.test(name)) {
-    return { fontFamily: PDF_FONT_DOTUM, fontWeight };
+    return { fontFamily: PDF_FONT_DOTUM, fontWeight, displayFontName };
   }
   if (/malgun|nanum|pretendard|noto/i.test(name)) {
-    return { fontFamily: PDF_FONT_MALGUN, fontWeight };
+    return { fontFamily: PDF_FONT_MALGUN, fontWeight, displayFontName };
   }
-  return { fontFamily: PDF_FONT_DOTUM, fontWeight };
+  return { fontFamily: PDF_FONT_DOTUM, fontWeight, displayFontName };
 }
 
 interface PdfThumbnailProps {
@@ -161,6 +167,7 @@ const PdfThumbnail: React.FC<PdfThumbnailProps> = ({
 };
 
 interface PdfPageCanvasProps {
+  lang: LanguageCode;
   pdfProxy: pdfjsLib.PDFDocumentProxy | null;
   pageMeta: PdfPageMeta;
   zoom: number;
@@ -193,6 +200,7 @@ interface PdfPageCanvasProps {
 }
 
 const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
+  lang,
   pdfProxy,
   pageMeta,
   zoom,
@@ -245,6 +253,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     fontSize: number;
     fontFamily: string;
     fontWeight: 'normal' | 'bold';
+    displayFontName: string;
+    color: string;
   } | null>(null);
 
   useEffect(() => {
@@ -316,12 +326,18 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         await textLayer.render();
         if (!cancelled) {
           try {
+            const viewport1 = page.getViewport({
+              scale: 1,
+              rotation: pageMeta.rotation,
+            });
             const tc = await page.getTextContent();
             const extracted: TextItemMeta[] = [];
             for (const it of tc.items) {
               if (!('str' in it) || !it.str.trim()) continue;
               const fontSizePt =
                 Math.round(Math.hypot(it.transform[2], it.transform[3]) * 10) / 10;
+              const tx = pdfjsLib.Util.transform(viewport1.transform, it.transform);
+              const normY = viewport1.height > 0 ? tx[5] / viewport1.height : 0;
               let rawFont = '';
               try {
                 if (page.commonObjs.has(it.fontName)) {
@@ -335,9 +351,11 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
               const mapped = mapPdfFont(rawFont, styleFamily);
               extracted.push({
                 str: it.str,
+                normY,
                 fontSizePt: fontSizePt > 2 ? fontSizePt : 11,
                 fontFamily: mapped.fontFamily,
                 fontWeight: mapped.fontWeight,
+                displayFontName: mapped.displayFontName,
               });
             }
             textItemsMetaRef.current = extracted;
@@ -428,16 +446,22 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     const lineH = bottom - top;
 
     const firstLineText = text.split(/\r?\n/)[0]?.trim() || text;
+    const nx = Math.max(0, (left - containerRect.left) / containerRect.width);
+    const ny = Math.max(0, (top - containerRect.top) / containerRect.height);
+    const nw = Math.min(0.95, lineW / containerRect.width);
+    const nh = Math.min(0.95, lineH / containerRect.height);
+    const approxBaselineY = Math.max(0, (top + lineH * 0.75 - containerRect.top) / containerRect.height);
+
     const anchorEl =
       range.startContainer.nodeType === Node.TEXT_NODE
         ? range.startContainer.parentElement
         : (range.startContainer as HTMLElement);
     const computedPx = anchorEl ? parseFloat(window.getComputedStyle(anchorEl).fontSize) : NaN;
-    const fallbackPt = Number.isFinite(computedPx) && computedPx > 4 ? (computedPx / zoom) * 0.9 : (lineH / zoom) * 0.78;
-    const metaMatch =
-      textItemsMetaRef.current.find(
-        (m) => m.str.trim() === firstLineText || firstLineText.includes(m.str.trim()) || m.str.includes(firstLineText)
-      ) ?? null;
+    const fallbackPt =
+      Number.isFinite(computedPx) && computedPx > 4
+        ? (computedPx / zoom) * 0.9
+        : (lineH / zoom) * 0.78;
+    const metaMatch = findMatchingTextMeta(firstLineText, approxBaselineY);
     const baseFontSize = Math.max(
       8,
       Math.min(48, Math.round((metaMatch?.fontSizePt ?? fallbackPt) * 10) / 10)
@@ -445,13 +469,15 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 
     setSelectionPill({
       text: firstLineText,
-      x: Math.max(0, (left - containerRect.left) / containerRect.width),
-      y: Math.max(0, (top - containerRect.top) / containerRect.height),
-      w: Math.min(0.95, lineW / containerRect.width),
-      h: Math.min(0.95, lineH / containerRect.height),
+      x: nx,
+      y: ny,
+      w: nw,
+      h: nh,
       fontSize: baseFontSize,
       fontFamily: metaMatch?.fontFamily ?? PDF_FONT_DOTUM,
       fontWeight: metaMatch?.fontWeight ?? 'normal',
+      displayFontName: metaMatch?.displayFontName ?? 'sans-serif',
+      color: sampleFgHex(nx, ny, nw, nh),
     });
   };
 
@@ -508,15 +534,22 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     }
   };
 
-  const findMatchingTextMeta = (txt: string): TextItemMeta | null => {
+  const findMatchingTextMeta = (txt: string, approxNormY?: number): TextItemMeta | null => {
     const target = txt.trim();
     if (!target) return null;
-    return (
-      textItemsMetaRef.current.find((m) => m.str.trim() === target) ??
-      textItemsMetaRef.current.find(
-        (m) => m.str.trim().length > 1 && (target.includes(m.str.trim()) || m.str.includes(target))
-      ) ??
-      null
+    const exactMatches = textItemsMetaRef.current.filter((m) => m.str.trim() === target);
+    const partialMatches =
+      exactMatches.length > 0
+        ? exactMatches
+        : textItemsMetaRef.current.filter(
+            (m) =>
+              m.str.trim().length > 1 &&
+              (target.includes(m.str.trim()) || m.str.includes(target))
+          );
+    if (partialMatches.length === 0) return null;
+    if (typeof approxNormY !== 'number') return partialMatches[0];
+    return partialMatches.reduce((best, cur) =>
+      Math.abs(cur.normY - approxNormY) < Math.abs(best.normY - approxNormY) ? cur : best
     );
   };
 
@@ -533,7 +566,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       fontFamily: selectionPill.fontFamily,
       fontWeight: selectionPill.fontWeight,
       bgColor: sampleBgHex(selectionPill.x, selectionPill.y),
-      color: sampleFgHex(selectionPill.x, selectionPill.y, selectionPill.w, selectionPill.h),
+      color: selectionPill.color,
     });
     window.getSelection()?.removeAllRanges();
     setSelectionPill(null);
@@ -659,18 +692,19 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 
     const containerRect = containerRef.current.getBoundingClientRect();
     const spanRect = target.getBoundingClientRect();
-    const computedPx = parseFloat(window.getComputedStyle(target).fontSize);
-    const fallbackPt = Number.isFinite(computedPx) && computedPx > 4 ? (computedPx / zoom) * 0.9 : (spanRect.height / zoom) * 0.78;
-    const metaMatch = findMatchingTextMeta(text);
-    const baseFontSize = Math.max(
-      8,
-      Math.min(48, Math.round((metaMatch?.fontSizePt ?? fallbackPt) * 10) / 10)
-    );
-
     const nx = Math.max(0, (spanRect.left - containerRect.left) / containerRect.width);
     const ny = Math.max(0, (spanRect.top - containerRect.top) / containerRect.height);
     const nw = spanRect.width / containerRect.width;
     const nh = spanRect.height / containerRect.height;
+    const approxBaselineY = Math.max(0, (spanRect.top + spanRect.height * 0.75 - containerRect.top) / containerRect.height);
+
+    const computedPx = parseFloat(window.getComputedStyle(target).fontSize);
+    const fallbackPt = Number.isFinite(computedPx) && computedPx > 4 ? (computedPx / zoom) * 0.9 : (spanRect.height / zoom) * 0.78;
+    const metaMatch = findMatchingTextMeta(text, approxBaselineY);
+    const baseFontSize = Math.max(
+      8,
+      Math.min(48, Math.round((metaMatch?.fontSizePt ?? fallbackPt) * 10) / 10)
+    );
 
     window.getSelection()?.removeAllRanges();
     setSelectionPill(null);
@@ -833,23 +867,44 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         />
       )}
 
-      {/* Floating In-Place Edit Pill when PDF text is selected */}
+      {/* Floating Font Inspector & In-Place Edit Pill when PDF text is selected */}
       {selectionPill && (
-        <button
-          type="button"
+        <div
           onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            commitInPlaceSelection();
-          }}
           style={{
-            left: `${selectionPill.x * 100}%`,
-            top: `${Math.max(0, selectionPill.y * 100 - 4)}%`,
+            left: `${Math.min(72, selectionPill.x * 100)}%`,
+            top: `${Math.max(2, selectionPill.y * 100 - 1)}%`,
           }}
-          className="no-print absolute z-20 -translate-y-full rounded-md border border-[#00f3ff] bg-[#0a0f1d] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#00f3ff] shadow-[0_0_12px_rgba(0,243,255,0.4)] hover:bg-[#00f3ff]/20"
+          className="no-print absolute z-30 flex -translate-y-full items-center gap-2 whitespace-nowrap rounded-lg border border-[#00f3ff]/70 bg-[#0a0f1d]/96 px-2.5 py-1 font-mono text-[11px] text-slate-200 shadow-[0_0_16px_rgba(0,243,255,0.35)] backdrop-blur-md"
         >
-          텍스트 수정
-        </button>
+          <span className="inline-flex items-center gap-1 text-slate-300">
+            <span
+              style={{ backgroundColor: selectionPill.color }}
+              className="inline-block h-2.5 w-2.5 rounded-full border border-white/40"
+            />
+            <span className="text-[10px] text-slate-400">{selectionPill.color}</span>
+          </span>
+          <span className="text-slate-600">|</span>
+          <span className="font-semibold text-[#00f3ff]">
+            {selectionPill.displayFontName}
+          </span>
+          <span className="text-[#00ff9d]">{selectionPill.fontSize}pt</span>
+          <span className="rounded bg-slate-800 px-1 py-0.2 text-[10px] text-slate-300">
+            {selectionPill.fontWeight === 'bold'
+              ? translate(lang, 'pdf.fontBold')
+              : translate(lang, 'pdf.fontRegular')}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              commitInPlaceSelection();
+            }}
+            className="ml-1 rounded bg-[#00f3ff]/20 px-2 py-0.5 font-semibold text-[#00f3ff] transition hover:bg-[#00f3ff]/35"
+          >
+            {translate(lang, 'pdf.editText')}
+          </button>
+        </div>
       )}
 
       {/* Interactive Annotations & Images */}
@@ -1722,6 +1777,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
           {pages.map((pageMeta, idx) => (
             <div key={pageMeta.id} className="block">
               <PdfPageCanvas
+                lang={lang}
                 pdfProxy={pdfProxy}
                 pageMeta={pageMeta}
                 zoom={zoom}
