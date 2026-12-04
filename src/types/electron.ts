@@ -34,6 +34,7 @@ export interface OmniElectronAPI {
   ) => Promise<SaveFileResult>;
   printDocument: () => Promise<{ ok: boolean; error?: string }>;
   printToPdf: (defaultName: string) => Promise<SaveFileResult>;
+  showItemInFolder: (filePath: string) => Promise<void>;
   windowMinimize: () => void;
   windowMaximize: () => void;
   windowClose: () => void;

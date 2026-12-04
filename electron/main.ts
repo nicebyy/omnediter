@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -281,6 +281,12 @@ ipcMain.handle('omni:print-to-pdf', async (_event, defaultName: string) => {
       canceled: false,
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+});
+
+ipcMain.handle('omni:show-item-in-folder', (_event, filePath: string) => {
+  if (filePath) {
+    shell.showItemInFolder(filePath);
   }
 });
 

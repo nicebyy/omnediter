@@ -1040,11 +1040,14 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
     const defaultName = `${doc.name.replace(/\.pdf$/i, '')}-page-${selectedIdx + 1}.pdf`;
 
     if (window.omniAPI) {
-      await window.omniAPI.saveFileAs(
+      const res = await window.omniAPI.saveFileAs(
         defaultName,
         [{ name: 'PDF Document', extensions: ['pdf'] }],
         extracted
       );
+      if (!res.canceled && !res.error) {
+        showToast(`${res.fileName ?? defaultName}`, res.filePath ?? null);
+      }
     }
   };
 

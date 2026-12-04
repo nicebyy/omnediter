@@ -17,6 +17,7 @@ export const en = {
     reset: 'Reset',
     search: 'Search',
     untitled: 'Untitled',
+    openFolder: 'Open Folder',
     dropHint: 'Drag & drop files here (.md, .pdf, .hwp, .hwpx, .pptx)',
   },
   topbar: {

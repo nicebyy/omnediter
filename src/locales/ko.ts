@@ -17,6 +17,7 @@ export const ko = {
     reset: '초기화',
     search: '검색',
     untitled: '제목 없음',
+    openFolder: '폴더 열기',
     dropHint: '파일을 여기에 드래그 앤 드롭하세요 (.md, .pdf, .hwp, .hwpx, .pptx)',
   },
   topbar: {

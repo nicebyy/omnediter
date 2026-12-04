@@ -13,6 +13,8 @@ const omniAPI = {
   ) => ipcRenderer.invoke('omni:save-file-as', defaultName, filters, data),
   printDocument: () => ipcRenderer.invoke('omni:print-document'),
   printToPdf: (defaultName: string) => ipcRenderer.invoke('omni:print-to-pdf', defaultName),
+  showItemInFolder: (filePath: string) =>
+    ipcRenderer.invoke('omni:show-item-in-folder', filePath),
   windowMinimize: () => ipcRenderer.send('omni:window-minimize'),
   windowMaximize: () => ipcRenderer.send('omni:window-maximize'),
   windowClose: () => ipcRenderer.send('omni:window-close'),

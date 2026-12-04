@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { FolderOpen, X } from 'lucide-react';
 import { CommandPalette } from './components/CommandPalette';
 import { CyberCat } from './components/CyberCat';
 import { EmptyState } from './components/EmptyState';
@@ -7,6 +8,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
+import { translate } from './locales';
 import { useAppStore } from './storage/appStore';
 import { isSupportedFile } from './utils/fileType';
 import { HwpView } from './views/HwpView';
@@ -24,6 +26,8 @@ export const App: React.FC = () => {
     settings,
     commandPaletteOpen,
     toastMessage,
+    toastFilePath,
+    showToast,
     setZoom,
     setActiveDoc,
     closeDocument,
@@ -268,8 +272,36 @@ export const App: React.FC = () => {
       {settings.catEnabled && <CyberCat />}
 
       {toastMessage && (
-        <div className="no-print fixed right-5 bottom-10 z-50 rounded-lg border border-[#00f3ff] bg-[#0a0f1d]/95 px-4 py-2 font-mono text-xs text-[#00f3ff] shadow-[0_0_20px_rgba(0,243,255,0.3)]">
-          {toastMessage}
+        <div
+          onClick={() => {
+            if (toastFilePath && window.omniAPI?.showItemInFolder) {
+              void window.omniAPI.showItemInFolder(toastFilePath);
+              showToast(null);
+            }
+          }}
+          className={`no-print fixed top-14 right-5 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border border-[#00f3ff]/60 bg-[#0a0f1d]/95 px-3.5 py-2.5 font-mono text-xs text-[#00f3ff] shadow-[0_0_24px_rgba(0,243,255,0.28)] backdrop-blur-md ${
+            toastFilePath ? 'cursor-pointer hover:border-[#00f3ff] hover:bg-[#0c1322]' : ''
+          }`}
+        >
+          {toastFilePath && <FolderOpen className="h-4 w-4 shrink-0 text-[#00ff9d]" />}
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold">{toastMessage}</div>
+            {toastFilePath && (
+              <div className="mt-0.5 text-[10px] text-[#00ff9d]">
+                {translate(settings.language, 'common.openFolder')}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              showToast(null);
+            }}
+            className="rounded p-0.5 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
     </div>

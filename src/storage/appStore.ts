@@ -52,6 +52,7 @@ interface AppState {
   findCaseSensitive: boolean;
   recentFiles: RecentFileEntry[];
   toastMessage: string | null;
+  toastFilePath: string | null;
 
   // Actions
   setMarkdownViewMode: (mode: MarkdownViewMode) => void;
@@ -69,7 +70,7 @@ interface AppState {
   setFindQuery: (query: string) => void;
   setFindCaseSensitive: (caseSensitive: boolean) => void;
   toggleAutosave: () => void;
-  showToast: (msg: string | null) => void;
+  showToast: (msg: string | null, filePath?: string | null) => void;
 
   setActiveDoc: (id: string | null) => void;
   closeDocument: (id: string) => void;
@@ -273,6 +274,7 @@ export const useAppStore = create<AppState>((set, get) => {
     findCaseSensitive: false,
     recentFiles: loadRecentFiles(),
     toastMessage: null,
+    toastFilePath: null,
 
     setMarkdownViewMode: (mode) => set({ markdownViewMode: mode }),
     setZoom: (zoom) =>
@@ -342,14 +344,14 @@ export const useAppStore = create<AppState>((set, get) => {
         return { settings: next };
       }),
 
-    showToast: (msg) => {
-      set({ toastMessage: msg });
+    showToast: (msg, filePath = null) => {
+      set({ toastMessage: msg, toastFilePath: msg ? filePath : null });
       if (msg) {
         setTimeout(() => {
           if (get().toastMessage === msg) {
-            set({ toastMessage: null });
+            set({ toastMessage: null, toastFilePath: null });
           }
-        }, 3200);
+        }, 4500);
       }
     },
 
@@ -735,6 +737,7 @@ export const useAppStore = create<AppState>((set, get) => {
                   : d
               ),
             }));
+            get().showToast(`${doc.name}`, doc.path);
             return true;
           }
 
@@ -791,6 +794,7 @@ export const useAppStore = create<AppState>((set, get) => {
             recentFiles: updatedRecent,
           }));
           syncSession();
+          get().showToast(`${nextName}`, nextPath ?? null);
           return true;
         }
 
@@ -827,7 +831,7 @@ export const useAppStore = create<AppState>((set, get) => {
       if (window.omniAPI) {
         const res = await window.omniAPI.printToPdf(doc.name);
         if (!res.canceled && !res.error) {
-          get().showToast(`PDF 내보내기 완료: ${res.fileName ?? ''}`);
+          get().showToast(`PDF: ${res.fileName ?? ''}`, res.filePath ?? null);
         }
       } else {
         window.print();
