@@ -33,6 +33,8 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
     updateHwpData,
     updatePptData,
     updatePdfState,
+    setFindQuery,
+    setFindCaseSensitive,
     showToast,
   } = useAppStore();
 
@@ -46,6 +48,11 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
+
+  useEffect(() => {
+    setFindQuery(open ? query : '');
+    setFindCaseSensitive(caseSensitive);
+  }, [open, query, caseSensitive, setFindQuery, setFindCaseSensitive]);
 
   useEffect(() => {
     if (!open) return;

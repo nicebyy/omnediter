@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Command,
+  Copy,
   FileDown,
   FilePlus2,
   Loader2,
@@ -11,8 +13,12 @@ import {
   PanelLeft,
   Plus,
   Printer,
+  Redo2,
+  Replace,
   Save,
+  Search,
   Settings,
+  Undo2,
   X,
 } from 'lucide-react';
 import { AllInOneMenu } from './AllInOneMenu';
@@ -27,29 +33,45 @@ export const TopBar: React.FC = () => {
     settings,
     setActiveDoc,
     closeDocument,
+    closeOtherTabs,
+    closeRightTabs,
     toggleSidebar,
     saveDocument,
     printActiveDocument,
     exportActiveAsPdf,
+    undoActiveDocument,
+    redoActiveDocument,
     toggleAutosave,
     setSettingsOpen,
+    setCommandPaletteOpen,
+    showToast,
   } = useAppStore();
 
   const [leftMenuOpen, setLeftMenuOpen] = useState(false);
+  const [tabMenu, setTabMenu] = useState<{
+    docId: string;
+    index: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const leftMenuRef = useRef<HTMLDivElement | null>(null);
+  const tabMenuRef = useRef<HTMLDivElement | null>(null);
   const lang = settings.language;
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
 
   useEffect(() => {
-    if (!leftMenuOpen) return;
+    if (!leftMenuOpen && !tabMenu) return;
     const onPointerDown = (e: MouseEvent) => {
       if (leftMenuRef.current && !leftMenuRef.current.contains(e.target as Node)) {
         setLeftMenuOpen(false);
       }
+      if (tabMenuRef.current && !tabMenuRef.current.contains(e.target as Node)) {
+        setTabMenu(null);
+      }
     };
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [leftMenuOpen]);
+  }, [leftMenuOpen, tabMenu]);
 
   const renderSaveBadge = () => {
     if (!activeDoc) return null;
@@ -119,7 +141,7 @@ export const TopBar: React.FC = () => {
           </button>
 
           {leftMenuOpen && (
-            <div className="absolute left-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-1.5 shadow-[0_0_28px_rgba(0,243,255,0.2)] backdrop-blur-md">
+            <div className="absolute left-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-1.5 shadow-[0_0_28px_rgba(0,243,255,0.2)] backdrop-blur-md">
               <button
                 type="button"
                 disabled={!activeDoc}
@@ -127,10 +149,13 @@ export const TopBar: React.FC = () => {
                   setLeftMenuOpen(false);
                   if (activeDoc) void saveDocument(activeDoc.id, false);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-[#00ff9d]/15 hover:text-[#00ff9d] disabled:opacity-35"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00ff9d]/15 hover:text-[#00ff9d] disabled:opacity-35"
               >
-                <Save className="h-3.5 w-3.5 text-[#00ff9d]" />
-                {translate(lang, 'common.save')}
+                <span className="flex items-center gap-2.5">
+                  <Save className="h-3.5 w-3.5 text-[#00ff9d]" />
+                  {translate(lang, 'common.save')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+S</kbd>
               </button>
               <button
                 type="button"
@@ -139,10 +164,13 @@ export const TopBar: React.FC = () => {
                   setLeftMenuOpen(false);
                   if (activeDoc) void saveDocument(activeDoc.id, true);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
               >
-                <FilePlus2 className="h-3.5 w-3.5 text-[#00f3ff]" />
-                {translate(lang, 'common.saveAs')}
+                <span className="flex items-center gap-2.5">
+                  <FilePlus2 className="h-3.5 w-3.5 text-[#00f3ff]" />
+                  {translate(lang, 'common.saveAs')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+Shift+S</kbd>
               </button>
               <button
                 type="button"
@@ -151,7 +179,7 @@ export const TopBar: React.FC = () => {
                   setLeftMenuOpen(false);
                   void exportActiveAsPdf();
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-[#b537f2]/15 hover:text-[#b537f2] disabled:opacity-35"
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#b537f2]/15 hover:text-[#b537f2] disabled:opacity-35"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#b537f2]" />
                 {translate(lang, 'common.exportPdf')}
@@ -163,16 +191,94 @@ export const TopBar: React.FC = () => {
                   setLeftMenuOpen(false);
                   void printActiveDocument();
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
               >
-                <Printer className="h-3.5 w-3.5 text-[#00f3ff]" />
-                {translate(lang, 'common.print')}
+                <span className="flex items-center gap-2.5">
+                  <Printer className="h-3.5 w-3.5 text-[#00f3ff]" />
+                  {translate(lang, 'common.print')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+P</kbd>
               </button>
               <div className="my-1 h-px bg-slate-800" />
               <button
                 type="button"
+                disabled={!activeDoc}
+                onClick={() => {
+                  setLeftMenuOpen(false);
+                  undoActiveDocument();
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Undo2 className="h-3.5 w-3.5 text-slate-400" />
+                  {translate(lang, 'menu.undo')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+Z</kbd>
+              </button>
+              <button
+                type="button"
+                disabled={!activeDoc}
+                onClick={() => {
+                  setLeftMenuOpen(false);
+                  redoActiveDocument();
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Redo2 className="h-3.5 w-3.5 text-slate-400" />
+                  {translate(lang, 'menu.redo')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+Y</kbd>
+              </button>
+              <button
+                type="button"
+                disabled={!activeDoc}
+                onClick={() => {
+                  setLeftMenuOpen(false);
+                  window.dispatchEvent(new CustomEvent('omni:open-find'));
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Search className="h-3.5 w-3.5 text-[#00f3ff]" />
+                  {translate(lang, 'menu.find')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+F</kbd>
+              </button>
+              <button
+                type="button"
+                disabled={!activeDoc}
+                onClick={() => {
+                  setLeftMenuOpen(false);
+                  window.dispatchEvent(new CustomEvent('omni:open-replace'));
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#ff007f]/15 hover:text-[#ff007f] disabled:opacity-35"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Replace className="h-3.5 w-3.5 text-[#ff007f]" />
+                  {translate(lang, 'menu.replace')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+R</kbd>
+              </button>
+              <div className="my-1 h-px bg-slate-800" />
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftMenuOpen(false);
+                  setCommandPaletteOpen(true);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Command className="h-3.5 w-3.5 text-[#00f3ff]" />
+                  {translate(lang, 'menu.commandPalette')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+Shift+P</kbd>
+              </button>
+              <button
+                type="button"
                 onClick={() => toggleAutosave()}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-mono text-[11px] text-slate-300 hover:bg-slate-800/70"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left font-mono text-[11px] text-slate-300 hover:bg-slate-800/70"
               >
                 <span>
                   {settings.autosaveEnabled
@@ -192,10 +298,13 @@ export const TopBar: React.FC = () => {
                   setLeftMenuOpen(false);
                   setSettingsOpen(true);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
               >
-                <Settings className="h-3.5 w-3.5 text-[#00f3ff]" />
-                {translate(lang, 'settings.title')}
+                <span className="flex items-center gap-2.5">
+                  <Settings className="h-3.5 w-3.5 text-[#00f3ff]" />
+                  {translate(lang, 'settings.title')}
+                </span>
+                <kbd className="font-mono text-[10px] text-slate-500">Ctrl+,</kbd>
               </button>
             </div>
           )}
@@ -267,13 +376,17 @@ export const TopBar: React.FC = () => {
         }}
         className="flex flex-1 items-center gap-1 overflow-x-auto px-2"
       >
-        {documents.map((doc) => {
+        {documents.map((doc, idx) => {
           const active = doc.id === activeDocId;
           const badge = getKindBadge(doc.kind);
           return (
             <div
               key={doc.id}
               onClick={() => setActiveDoc(doc.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setTabMenu({ docId: doc.id, index: idx, x: e.clientX, y: e.clientY });
+              }}
               className={`titlebar-no-drag group flex h-8 max-w-[200px] shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition ${
                 active
                   ? 'border-[#00f3ff]/60 bg-[#0c1322] text-white shadow-[0_0_12px_rgba(0,243,255,0.18)]'
@@ -351,6 +464,62 @@ export const TopBar: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {tabMenu && (() => {
+        const targetDoc = documents.find((d) => d.id === tabMenu.docId);
+        if (!targetDoc) return null;
+        return (
+          <div
+            ref={tabMenuRef}
+            style={{
+              left: Math.min(tabMenu.x, window.innerWidth - 210),
+              top: tabMenu.y,
+            }}
+            className="titlebar-no-drag fixed z-50 w-48 overflow-hidden rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-1 shadow-[0_0_24px_rgba(0,243,255,0.2)] backdrop-blur-md"
+          >
+            <button
+              type="button"
+              disabled={documents.length <= 1}
+              onClick={() => {
+                closeOtherTabs(targetDoc.id);
+                setTabMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+            >
+              <X className="h-3.5 w-3.5 text-[#00f3ff]" />
+              {translate(lang, 'menu.closeOthers')}
+            </button>
+            <button
+              type="button"
+              disabled={tabMenu.index >= documents.length - 1}
+              onClick={() => {
+                closeRightTabs(targetDoc.id);
+                setTabMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff] disabled:opacity-35"
+            >
+              <X className="h-3.5 w-3.5 text-slate-400" />
+              {translate(lang, 'menu.closeRight')}
+            </button>
+            <div className="my-1 h-px bg-slate-800" />
+            <button
+              type="button"
+              disabled={!targetDoc.path}
+              onClick={() => {
+                if (targetDoc.path) {
+                  void navigator.clipboard.writeText(targetDoc.path);
+                  showToast(targetDoc.path);
+                }
+                setTabMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00ff9d]/15 hover:text-[#00ff9d] disabled:opacity-35"
+            >
+              <Copy className="h-3.5 w-3.5 text-[#00ff9d]" />
+              {translate(lang, 'menu.copyPath')}
+            </button>
+          </div>
+        );
+      })()}
     </header>
   );
 };

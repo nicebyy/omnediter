@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { CommandPalette } from './components/CommandPalette';
 import { CyberCat } from './components/CyberCat';
 import { EmptyState } from './components/EmptyState';
 import { FindReplaceBar } from './components/FindReplaceBar';
@@ -21,12 +22,14 @@ export const App: React.FC = () => {
     zoom,
     pdfEditing,
     settings,
+    commandPaletteOpen,
     toastMessage,
     setZoom,
     setActiveDoc,
     closeDocument,
     toggleSidebar,
     setSettingsOpen,
+    setCommandPaletteOpen,
     openFromBytes,
     openFileViaDialog,
     openRecentFile,
@@ -65,6 +68,25 @@ export const App: React.FC = () => {
     }
   }, [canReplace, showReplace]);
 
+  useEffect(() => {
+    const onOpenFind = () => {
+      if (!activeDocId) return;
+      setFindOpen(true);
+      setShowReplace(false);
+    };
+    const onOpenReplace = () => {
+      if (!activeDocId) return;
+      setFindOpen(true);
+      if (canReplace) setShowReplace(true);
+    };
+    window.addEventListener('omni:open-find', onOpenFind);
+    window.addEventListener('omni:open-replace', onOpenReplace);
+    return () => {
+      window.removeEventListener('omni:open-find', onOpenFind);
+      window.removeEventListener('omni:open-replace', onOpenReplace);
+    };
+  }, [activeDocId, canReplace]);
+
   // Listen for files opened directly from OS / CLI
   useEffect(() => {
     if (!window.omniAPI?.onFileOpenedFromOS) return;
@@ -86,7 +108,12 @@ export const App: React.FC = () => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
 
-      if (key === 's') {
+      if ((key === 'k' && !e.shiftKey) || (e.shiftKey && key === 'p')) {
+        const target = e.target as HTMLElement | null;
+        if (key === 'k' && target?.closest('.cm-editor')) return;
+        e.preventDefault();
+        setCommandPaletteOpen(!commandPaletteOpen);
+      } else if (key === 's') {
         e.preventDefault();
         if (activeDocId) void saveDocument(activeDocId, e.shiftKey);
       } else if (key === 'o') {
@@ -96,6 +123,8 @@ export const App: React.FC = () => {
         e.preventDefault();
         void printActiveDocument();
       } else if (key === 'b') {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('.cm-editor')) return;
         e.preventDefault();
         toggleSidebar();
       } else if (key === '0') {
@@ -150,12 +179,14 @@ export const App: React.FC = () => {
     activeDocId,
     canReplace,
     closeDocument,
+    commandPaletteOpen,
     documents,
     openFileViaDialog,
     printActiveDocument,
     redoActiveDocument,
     saveDocument,
     setActiveDoc,
+    setCommandPaletteOpen,
     setSettingsOpen,
     toggleSidebar,
     undoActiveDocument,
@@ -201,6 +232,7 @@ export const App: React.FC = () => {
       <TopBar />
       <Sidebar />
       <SettingsModal />
+      <CommandPalette />
       <FindReplaceBar
         open={findOpen}
         showReplace={showReplace}
@@ -217,14 +249,13 @@ export const App: React.FC = () => {
       )}
 
       <main
-        style={
-          activeDoc && activeDoc.kind !== 'pdf'
+        style={{
+          marginLeft: settings.sidebarOpen ? settings.sidebarWidth : 0,
+          ...(activeDoc && activeDoc.kind !== 'pdf'
             ? ({ zoom } as React.CSSProperties)
-            : undefined
-        }
-        className={`h-[calc(100vh-4.75rem)] mt-12 transition-all duration-200 ${
-          settings.sidebarOpen ? 'ml-64' : 'ml-0'
-        }`}
+            : {}),
+        }}
+        className="mt-12 h-[calc(100vh-4.75rem)]"
       >
         {!activeDoc && <EmptyState />}
         {activeDoc?.kind === 'markdown' && <MarkdownView doc={activeDoc} />}
@@ -234,7 +265,7 @@ export const App: React.FC = () => {
       </main>
 
       <StatusBar />
-      <CyberCat />
+      {settings.catEnabled && <CyberCat />}
 
       {toastMessage && (
         <div className="no-print fixed right-5 bottom-10 z-50 rounded-lg border border-[#00f3ff] bg-[#0a0f1d]/95 px-4 py-2 font-mono text-xs text-[#00f3ff] shadow-[0_0_20px_rgba(0,243,255,0.3)]">

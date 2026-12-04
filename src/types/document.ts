@@ -16,12 +16,13 @@ export interface TocItem {
 export interface PdfAnnotation {
   id: string;
   pageIndex: number;
-  type: 'text' | 'stamp' | 'watermark' | 'image';
+  type: 'text' | 'stamp' | 'watermark' | 'image' | 'highlight' | 'draw';
   text: string;
   x: number; // normalized 0..1
   y: number; // normalized 0..1
-  w?: number; // normalized 0..1 (for images)
-  h?: number; // normalized 0..1 (for images)
+  w?: number; // normalized 0..1 (for images & highlights)
+  h?: number; // normalized 0..1 (for images & highlights)
+  points?: Array<{ x: number; y: number }>; // normalized 0..1 (for freehand draw)
   imageDataUrl?: string; // base64 data URL for PNG/JPEG
   coverBg?: boolean; // opaque cover behind text to replace existing PDF text
   bgColor?: string; // sampled background color (default #ffffff)
@@ -95,7 +96,9 @@ export interface AppSettings {
   theme: ThemeMode;
   autosaveEnabled: boolean;
   sidebarOpen: boolean;
+  sidebarWidth: number;
   scanlinesEnabled: boolean;
+  catEnabled: boolean;
   fontSize: number;
 }
 

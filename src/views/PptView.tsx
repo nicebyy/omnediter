@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Copy,
   ImagePlus,
+  Move,
   Plus,
   Square,
   Trash2,
@@ -35,6 +36,7 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
 
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [selectedElId, setSelectedElId] = useState<string | null>(null);
+  const slideStageRef = useRef<HTMLDivElement | null>(null);
 
   const slides = pptData.slides;
   const activeSlide = slides[activeSlideIdx] ?? slides[0];
@@ -156,6 +158,46 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
       )
     );
     if (selectedElId === elId) setSelectedElId(null);
+  };
+
+  const startElementDrag = (
+    e: React.PointerEvent,
+    el: PptElement,
+    mode: 'move' | 'resize'
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedElId(el.id);
+    const stage = slideStageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = { x: el.x, y: el.y, w: el.w, h: el.h };
+
+    const onMove = (ev: PointerEvent) => {
+      const dxPct = ((ev.clientX - startX) / rect.width) * 100;
+      const dyPct = ((ev.clientY - startY) / rect.height) * 100;
+      if (mode === 'move') {
+        updateElement(el.id, {
+          x: Math.round(Math.max(0, Math.min(100 - orig.w, orig.x + dxPct))),
+          y: Math.round(Math.max(0, Math.min(100 - orig.h, orig.y + dyPct))),
+        });
+      } else {
+        updateElement(el.id, {
+          w: Math.round(Math.max(8, Math.min(100 - orig.x, orig.w + dxPct))),
+          h: Math.round(Math.max(6, Math.min(100 - orig.y, orig.h + dyPct))),
+        });
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
   const selectedEl =
@@ -312,6 +354,8 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
           <div className="print-area flex flex-1 items-center justify-center overflow-auto p-6">
             {activeSlide && (
               <div
+                ref={slideStageRef}
+                onClick={() => setSelectedElId(null)}
                 style={{ backgroundColor: activeSlide.background }}
                 className="relative aspect-video w-full max-w-4xl rounded-xl border border-[#00f3ff]/35 shadow-[0_0_40px_rgba(0,0,0,0.65)]"
               >
@@ -320,14 +364,17 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
                   return (
                     <div
                       key={el.id}
-                      onClick={() => setSelectedElId(el.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedElId(el.id);
+                      }}
                       style={{
                         left: `${el.x}%`,
                         top: `${el.y}%`,
                         width: `${el.w}%`,
                         height: `${el.h}%`,
                       }}
-                      className={`absolute rounded-lg p-2 transition ${
+                      className={`group absolute rounded-lg p-2 ${
                         el.kind === 'shape'
                           ? 'border border-[#00f3ff]/60 bg-[#111a2e]/90'
                           : ''
@@ -341,7 +388,9 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
                         <img
                           src={el.imageDataUrl}
                           alt={el.text}
-                          className="h-full w-full object-contain"
+                          draggable={false}
+                          onPointerDown={(e) => startElementDrag(e, el, 'move')}
+                          className="h-full w-full cursor-move object-contain select-none"
                         />
                       ) : (
                         <textarea
@@ -358,15 +407,29 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
                         />
                       )}
                       {isSel && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteElement(el.id);
-                          }}
-                          className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-1 text-white shadow"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onPointerDown={(e) => startElementDrag(e, el, 'move')}
+                            className="no-print absolute -top-3 -left-3 flex h-5 w-5 cursor-move items-center justify-center rounded-full border border-[#00f3ff]/70 bg-[#0a0f1d] text-[#00f3ff] shadow"
+                          >
+                            <Move className="h-2.5 w-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteElement(el.id);
+                            }}
+                            className="no-print absolute -top-2.5 -right-2.5 rounded-full bg-[#ff007f] p-1 text-white shadow"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                          <div
+                            onPointerDown={(e) => startElementDrag(e, el, 'resize')}
+                            className="no-print absolute -right-1.5 -bottom-1.5 h-3 w-3 cursor-nwse-resize rounded-sm border border-white bg-[#ff007f] shadow"
+                          />
+                        </>
                       )}
                     </div>
                   );
@@ -378,7 +441,7 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
           {/* Element Inspector & Speaker Notes */}
           <div className="no-print border-t border-slate-800 bg-[#0a0f1d] px-6 py-3">
             {selectedEl && (
-              <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-slate-300 font-mono">
+              <div className="mb-2 flex flex-wrap items-center gap-2.5 text-xs text-slate-300 font-mono">
                 <span>FONT:</span>
                 <input
                   type="number"
@@ -390,7 +453,7 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
                       fontSize: Number(e.target.value) || 16,
                     })
                   }
-                  className="w-16 rounded border border-slate-700 bg-[#05070e] px-2 py-0.5 text-white"
+                  className="w-14 rounded border border-slate-700 bg-[#05070e] px-2 py-0.5 text-white"
                 />
                 <span>COLOR:</span>
                 <input
@@ -401,16 +464,57 @@ export const PptView: React.FC<PptViewProps> = ({ doc }) => {
                   }
                   className="h-6 w-8 cursor-pointer bg-transparent"
                 />
+                <span>X%:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={92}
+                  value={Math.round(selectedEl.x)}
+                  onChange={(e) =>
+                    updateElement(selectedEl.id, {
+                      x: Math.max(0, Math.min(92, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="w-12 rounded border border-slate-700 bg-[#05070e] px-1.5 py-0.5 text-white"
+                />
                 <span>Y%:</span>
                 <input
-                  type="range"
-                  min={2}
-                  max={80}
-                  value={selectedEl.y}
+                  type="number"
+                  min={0}
+                  max={92}
+                  value={Math.round(selectedEl.y)}
                   onChange={(e) =>
-                    updateElement(selectedEl.id, { y: Number(e.target.value) })
+                    updateElement(selectedEl.id, {
+                      y: Math.max(0, Math.min(92, Number(e.target.value) || 0)),
+                    })
                   }
-                  className="accent-[#00f3ff]"
+                  className="w-12 rounded border border-slate-700 bg-[#05070e] px-1.5 py-0.5 text-white"
+                />
+                <span>W%:</span>
+                <input
+                  type="number"
+                  min={8}
+                  max={100}
+                  value={Math.round(selectedEl.w)}
+                  onChange={(e) =>
+                    updateElement(selectedEl.id, {
+                      w: Math.max(8, Math.min(100, Number(e.target.value) || 20)),
+                    })
+                  }
+                  className="w-12 rounded border border-slate-700 bg-[#05070e] px-1.5 py-0.5 text-white"
+                />
+                <span>H%:</span>
+                <input
+                  type="number"
+                  min={6}
+                  max={100}
+                  value={Math.round(selectedEl.h)}
+                  onChange={(e) =>
+                    updateElement(selectedEl.id, {
+                      h: Math.max(6, Math.min(100, Number(e.target.value) || 12)),
+                    })
+                  }
+                  className="w-12 rounded border border-slate-700 bg-[#05070e] px-1.5 py-0.5 text-white"
                 />
               </div>
             )}

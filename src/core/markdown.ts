@@ -138,7 +138,8 @@ export function renderMarkdownHtml(markdown: string): string {
       ? hljs.highlight(text, { language: validLang }).value
       : hljs.highlightAuto(text).value;
     const langBadge = validLang ? `<span class="omni-code-lang">${validLang}</span>` : '';
-    return `<div class="omni-code-wrap">${langBadge}<pre><code class="hljs ${validLang ? `language-${validLang}` : ''}">${highlighted}</code></pre></div>\n`;
+    const copyBtn = `<button type="button" class="omni-code-copy">Copy</button>`;
+    return `<div class="omni-code-wrap">${langBadge}${copyBtn}<pre><code class="hljs ${validLang ? `language-${validLang}` : ''}">${highlighted}</code></pre></div>\n`;
   };
 
   const withMath = renderMathExpressions(markdown);

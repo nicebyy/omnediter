@@ -14,7 +14,9 @@ export const APP_CONFIG = {
     theme: 'cyberpunk' as const,
     autosaveEnabled: true,
     sidebarOpen: true,
+    sidebarWidth: 256,
     scanlinesEnabled: true,
+    catEnabled: true,
     fontSize: 15,
   },
   supportedExtensions: {

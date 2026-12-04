@@ -17,12 +17,28 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
     recentFiles,
     openRecentFile,
     deleteRecentEntry,
+    setSidebarWidth,
   } = useAppStore();
 
   if (!settings.sidebarOpen) return null;
 
   const lang = settings.language;
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
+
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = settings.sidebarWidth;
+    const onMove = (mv: MouseEvent) => {
+      setSidebarWidth(startWidth + (mv.clientX - startX));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const renderOutline = () => {
     if (!activeDoc) {
@@ -106,7 +122,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
   };
 
   return (
-    <aside className="no-print fixed top-12 bottom-7 left-0 z-30 flex w-64 flex-col border-r border-[#00f3ff]/20 bg-[#0a0f1d]/95 backdrop-blur-md">
+    <aside
+      style={{ width: settings.sidebarWidth }}
+      className="no-print fixed top-12 bottom-7 left-0 z-30 flex flex-col border-r border-[#00f3ff]/20 bg-[#0a0f1d]/95 backdrop-blur-md"
+    >
       <div className="flex-1 overflow-y-auto py-4">
         <div className="mb-2 flex items-center gap-2 px-4 font-mono text-[11px] font-bold tracking-widest text-[#00f3ff] uppercase">
           <ListTree className="h-3.5 w-3.5" />
@@ -164,6 +183,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectOutlineLine }) => {
           )}
         </div>
       </div>
+
+      {/* Right-edge width resizer */}
+      <div
+        onMouseDown={startResize}
+        role="separator"
+        aria-orientation="vertical"
+        className="absolute top-0 right-0 bottom-0 w-1.5 cursor-col-resize transition hover:bg-[#00f3ff]/40"
+      />
     </aside>
   );
 };

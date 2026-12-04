@@ -172,6 +172,38 @@ export async function applyPdfEdits(
 
       const [r, g, b] = hexToRgbTuple(ann.color);
 
+      if (ann.type === 'highlight') {
+        const w = Math.max(4, (ann.w ?? 0.2) * width);
+        const h = Math.max(4, (ann.h ?? 0.03) * height);
+        const px = ann.x * width;
+        const py = height - ann.y * height - h;
+        page.drawRectangle({
+          x: px,
+          y: py,
+          width: w,
+          height: h,
+          color: rgb(r, g, b),
+          opacity: 0.35,
+        });
+        continue;
+      }
+
+      if (ann.type === 'draw' && ann.points && ann.points.length >= 2) {
+        const thickness = Math.max(1, Math.min(8, ann.fontSize || 2.5));
+        for (let i = 1; i < ann.points.length; i++) {
+          const p1 = ann.points[i - 1];
+          const p2 = ann.points[i];
+          page.drawLine({
+            start: { x: p1.x * width, y: height - p1.y * height },
+            end: { x: p2.x * width, y: height - p2.y * height },
+            thickness,
+            color: rgb(r, g, b),
+            opacity: 0.9,
+          });
+        }
+        continue;
+      }
+
       if (ann.type === 'watermark') {
         const safeText = ann.text.replace(/[^\x20-\x7E]/g, '?') || 'NOTE';
         page.drawText(safeText, {

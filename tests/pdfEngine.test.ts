@@ -60,4 +60,43 @@ describe('PDF Core Engine (Acrobat features)', () => {
     expect(pages).toHaveLength(1);
     expect(pages[0].rotation).toBe(180);
   });
+
+  it('embeds highlight rectangles and freehand draw strokes cleanly', async () => {
+    const src = await createSamplePdf(1);
+    const pages = await inspectPdfPages(src);
+
+    const edited = await applyPdfEdits(src, pages, [
+      {
+        id: 'hl-1',
+        pageIndex: 0,
+        type: 'highlight',
+        text: '',
+        x: 0.1,
+        y: 0.2,
+        w: 0.4,
+        h: 0.05,
+        fontSize: 12,
+        color: '#facc15',
+      },
+      {
+        id: 'draw-1',
+        pageIndex: 0,
+        type: 'draw',
+        text: '',
+        x: 0.15,
+        y: 0.3,
+        fontSize: 3,
+        color: '#ef4444',
+        points: [
+          { x: 0.15, y: 0.3 },
+          { x: 0.25, y: 0.35 },
+          { x: 0.4, y: 0.32 },
+        ],
+      },
+    ]);
+
+    const outPages = await inspectPdfPages(edited);
+    expect(outPages).toHaveLength(1);
+    expect(edited.byteLength).toBeGreaterThan(src.byteLength);
+  });
 });

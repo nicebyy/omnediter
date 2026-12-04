@@ -52,8 +52,10 @@ export const SettingsModal: React.FC = () => {
     setSettingsOpen,
     setTheme,
     setLanguage,
+    setFontSize,
     toggleAutosave,
     toggleScanlines,
+    toggleCat,
   } = useAppStore();
 
   if (!settingsOpen) return null;
@@ -157,6 +159,42 @@ export const SettingsModal: React.FC = () => {
               }`}
             >
               {settings.autosaveEnabled ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          {/* Editor Font Size */}
+          <div className="rounded-lg bg-black/20 px-3 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between text-xs">
+              <span className="text-slate-300">{translate(lang, 'settings.fontSize')}</span>
+              <span className="font-mono text-[11px] font-bold text-[#00f3ff]">
+                {settings.fontSize}px
+              </span>
+            </div>
+            <input
+              type="range"
+              min={12}
+              max={22}
+              step={1}
+              value={settings.fontSize}
+              onChange={(e) => setFontSize(Number(e.target.value))}
+              className="w-full accent-[#00f3ff]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleCat}
+            className="flex w-full items-center justify-between rounded-lg bg-black/20 px-3 py-2.5 text-left"
+          >
+            <span className="text-slate-300">{translate(lang, 'settings.cyberCat')}</span>
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                settings.catEnabled
+                  ? 'bg-[#00ff9d]/20 text-[#00ff9d]'
+                  : 'bg-slate-700 text-slate-400'
+              }`}
+            >
+              {settings.catEnabled ? 'ON' : 'OFF'}
             </span>
           </button>
 

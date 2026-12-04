@@ -18,6 +18,7 @@ import {
   saveSession,
   saveSettings,
 } from './draftStore';
+import { deletePdfBlob, loadPdfBlob, savePdfBlob } from './idbStore';
 import type {
   AppSettings,
   DocumentKind,
@@ -46,6 +47,9 @@ interface AppState {
   pdfEditing: boolean;
   settings: AppSettings;
   settingsOpen: boolean;
+  commandPaletteOpen: boolean;
+  findQuery: string;
+  findCaseSensitive: boolean;
   recentFiles: RecentFileEntry[];
   toastMessage: string | null;
 
@@ -54,15 +58,23 @@ interface AppState {
   setZoom: (zoom: number) => void;
   setPdfEditing: (editing: boolean) => void;
   toggleSidebar: () => void;
+  setSidebarWidth: (width: number) => void;
   setLanguage: (lang: LanguageCode) => void;
   setTheme: (theme: ThemeMode) => void;
+  setFontSize: (fontSize: number) => void;
   toggleScanlines: () => void;
+  toggleCat: () => void;
   setSettingsOpen: (open: boolean) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setFindQuery: (query: string) => void;
+  setFindCaseSensitive: (caseSensitive: boolean) => void;
   toggleAutosave: () => void;
   showToast: (msg: string | null) => void;
 
   setActiveDoc: (id: string | null) => void;
   closeDocument: (id: string) => void;
+  closeOtherTabs: (id: string) => void;
+  closeRightTabs: (id: string) => void;
 
   createNewMarkdown: () => void;
   createNewHwp: () => void;
@@ -256,6 +268,9 @@ export const useAppStore = create<AppState>((set, get) => {
     pdfEditing: false,
     settings: loadSettings(),
     settingsOpen: false,
+    commandPaletteOpen: false,
+    findQuery: '',
+    findCaseSensitive: false,
     recentFiles: loadRecentFiles(),
     toastMessage: null,
 
@@ -285,6 +300,22 @@ export const useAppStore = create<AppState>((set, get) => {
         return { settings: next };
       }),
 
+    setSidebarWidth: (width) =>
+      set((s) => {
+        const clamped = Math.max(200, Math.min(420, Math.round(width)));
+        const next = { ...s.settings, sidebarWidth: clamped };
+        saveSettings(next);
+        return { settings: next };
+      }),
+
+    setFontSize: (fontSize) =>
+      set((s) => {
+        const clamped = Math.max(12, Math.min(22, Math.round(fontSize)));
+        const next = { ...s.settings, fontSize: clamped };
+        saveSettings(next);
+        return { settings: next };
+      }),
+
     toggleScanlines: () =>
       set((s) => {
         const next = { ...s.settings, scanlinesEnabled: !s.settings.scanlinesEnabled };
@@ -292,7 +323,17 @@ export const useAppStore = create<AppState>((set, get) => {
         return { settings: next };
       }),
 
+    toggleCat: () =>
+      set((s) => {
+        const next = { ...s.settings, catEnabled: !s.settings.catEnabled };
+        saveSettings(next);
+        return { settings: next };
+      }),
+
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+    setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+    setFindQuery: (findQuery) => set({ findQuery }),
+    setFindCaseSensitive: (findCaseSensitive) => set({ findCaseSensitive }),
 
     toggleAutosave: () =>
       set((s) => {
@@ -318,6 +359,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     closeDocument: (id) => {
+      void deletePdfBlob(id);
       set((s) => {
         clearLocalDraft(id);
         const remaining = s.documents.filter((d) => d.id !== id);
@@ -328,6 +370,40 @@ export const useAppStore = create<AppState>((set, get) => {
               : null
             : s.activeDocId;
         return { documents: remaining, activeDocId: nextActive };
+      });
+      syncSession();
+    },
+
+    closeOtherTabs: (id) => {
+      set((s) => {
+        const target = s.documents.find((d) => d.id === id);
+        if (!target) return s;
+        for (const d of s.documents) {
+          if (d.id !== id) {
+            clearLocalDraft(d.id);
+            void deletePdfBlob(d.id);
+          }
+        }
+        return { documents: [target], activeDocId: target.id };
+      });
+      syncSession();
+    },
+
+    closeRightTabs: (id) => {
+      set((s) => {
+        const idx = s.documents.findIndex((d) => d.id === id);
+        if (idx === -1) return s;
+        const kept = s.documents.slice(0, idx + 1);
+        const removed = s.documents.slice(idx + 1);
+        for (const d of removed) {
+          clearLocalDraft(d.id);
+          void deletePdfBlob(d.id);
+        }
+        const stillActive = kept.some((d) => d.id === s.activeDocId);
+        return {
+          documents: kept,
+          activeDocId: stillActive ? s.activeDocId : id,
+        };
       });
       syncSession();
     },
@@ -462,6 +538,10 @@ export const useAppStore = create<AppState>((set, get) => {
           };
         }
 
+        if (kind === 'pdf' && safeBytes && (!filePath || !window.omniAPI)) {
+          void savePdfBlob(id, safeBytes);
+        }
+
         let updatedRecent = get().recentFiles;
         if (filePath) {
           updatedRecent = pushRecentFile({
@@ -546,6 +626,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const mergedBytes = await mergePdfBuffers(buffers);
       const pdfPages = await inspectPdfPages(mergedBytes);
       const id = uid('pdf-merged');
+      void savePdfBlob(id, mergedBytes);
       const doc: OpenDocument = {
         id,
         name: `merged-${new Date().toISOString().slice(0, 10)}.pdf`,
@@ -563,6 +644,7 @@ export const useAppStore = create<AppState>((set, get) => {
         documents: [...s.documents, doc],
         activeDocId: id,
       }));
+      syncSession();
       get().showToast(`PDF ${buffers.length}개 병합 완료`);
     },
 
@@ -680,6 +762,9 @@ export const useAppStore = create<AppState>((set, get) => {
 
           clearLocalDraft(docId);
           const nextPath = res.filePath ?? doc.path;
+          if (nextPath) {
+            void deletePdfBlob(docId);
+          }
           const nextName = res.fileName ?? doc.name;
           const updatedRecent = nextPath
             ? pushRecentFile({
@@ -840,6 +925,36 @@ export const useAppStore = create<AppState>((set, get) => {
                   pptData,
                 });
               }
+            }
+          } else if (tab.kind === 'pdf') {
+            const bytes = await loadPdfBlob(tab.id);
+            if (bytes) {
+              let pdfPages = await inspectPdfPages(bytes);
+              let pdfAnnotations: PdfAnnotation[] = [];
+              if (draft) {
+                try {
+                  const parsed = JSON.parse(draft) as {
+                    pages?: PdfPageMeta[];
+                    annotations?: PdfAnnotation[];
+                  };
+                  if (parsed.pages) pdfPages = parsed.pages;
+                  if (parsed.annotations) pdfAnnotations = parsed.annotations;
+                } catch {
+                  // Ignore invalid draft
+                }
+              }
+              restoredDocs.push({
+                id: tab.id,
+                name: tab.name,
+                path: null,
+                kind: 'pdf',
+                isDirty: tab.isDirty,
+                saveStatus: tab.isDirty ? 'unsaved' : 'saved',
+                lastSavedAt: null,
+                pdfBytes: bytes,
+                pdfPages,
+                pdfAnnotations,
+              });
             }
           } else if (draft !== null) {
             if (tab.kind === 'markdown') {
