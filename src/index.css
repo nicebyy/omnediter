@@ -782,15 +782,20 @@ html[data-theme="chalkboard"] .cm-activeLine {
   background-color: rgba(244, 211, 94, 0.08) !important;
 }
 
-/* Clean White-Paper Print Stylesheet */
+/* Clean White-Paper Print Stylesheet with Theme-Matched Highlighting */
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   html,
   body,
   #root,
   #root > div,
   main {
     background: #ffffff !important;
-    color: #111111 !important;
+    color: #1e293b !important;
     width: 100% !important;
     height: auto !important;
     margin: 0 !important;
@@ -813,7 +818,7 @@ html[data-theme="chalkboard"] .cm-activeLine {
     height: auto !important;
     overflow: visible !important;
     background: #ffffff !important;
-    color: #111111 !important;
+    color: #1e293b !important;
     padding: 0 !important;
     margin: 0 !important;
   }
@@ -823,17 +828,153 @@ html[data-theme="chalkboard"] .cm-activeLine {
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
+    color: #1e293b !important;
+    text-shadow: none !important;
   }
 
-  .omni-prose,
-  .omni-prose * {
-    color: #111111 !important;
+  .omni-prose h1,
+  .omni-prose h2,
+  .omni-prose h3,
+  .omni-prose h4 {
     text-shadow: none !important;
-    border-color: #cccccc !important;
-    background: transparent !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .omni-prose p,
+  .omni-prose li {
+    color: #1e293b !important;
+  }
+
+  .omni-prose strong {
+    color: #0f172a !important;
+  }
+
+  .omni-prose .omni-code-wrap,
+  .omni-prose blockquote,
+  .omni-prose table {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .omni-prose .omni-code-copy {
     display: none !important;
+  }
+
+  /* Cyberpunk theme print highlights (crisp deep cyan/pink + dark neon code card) */
+  html[data-theme="cyberpunk"] .omni-prose h1 {
+    color: #0f172a !important;
+    border-bottom-color: #0284c7 !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose h2 {
+    color: #0284c7 !important;
+    border-bottom-color: #bae6fd !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose h3 {
+    color: #db2777 !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose a {
+    color: #0284c7 !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose blockquote {
+    border-left-color: #db2777 !important;
+    background: #fdf2f8 !important;
+    color: #334155 !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose code:not(.hljs) {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    border-color: #7dd3fc !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose th {
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose th,
+  html[data-theme="cyberpunk"] .omni-prose td,
+  html[data-theme="cyberpunk"] .omni-prose hr {
+    border-color: #bae6fd !important;
+  }
+  html[data-theme="cyberpunk"] .omni-prose .omni-code-wrap {
+    background: #0a0f1d !important;
+    border-color: #0284c7 !important;
+  }
+
+  /* Dark theme print highlights */
+  html[data-theme="dark"] .omni-prose h1 {
+    color: #09090b !important;
+    border-bottom-color: #52525b !important;
+  }
+  html[data-theme="dark"] .omni-prose h2 {
+    color: #1d4ed8 !important;
+    border-bottom-color: #bfdbfe !important;
+  }
+  html[data-theme="dark"] .omni-prose h3 {
+    color: #6d28d9 !important;
+  }
+  html[data-theme="dark"] .omni-prose a {
+    color: #2563eb !important;
+  }
+  html[data-theme="dark"] .omni-prose blockquote {
+    border-left-color: #3b82f6 !important;
+    background: #eff6ff !important;
+    color: #334155 !important;
+  }
+  html[data-theme="dark"] .omni-prose code:not(.hljs) {
+    background: #f4f4f5 !important;
+    color: #18181b !important;
+    border-color: #d4d4d8 !important;
+  }
+  html[data-theme="dark"] .omni-prose th {
+    background: #f4f4f5 !important;
+    color: #18181b !important;
+  }
+  html[data-theme="dark"] .omni-prose th,
+  html[data-theme="dark"] .omni-prose td,
+  html[data-theme="dark"] .omni-prose hr {
+    border-color: #d4d4d8 !important;
+  }
+  html[data-theme="dark"] .omni-prose .omni-code-wrap {
+    background: #18181b !important;
+    border-color: #3f3f46 !important;
+  }
+
+  /* Chalkboard theme print highlights */
+  html[data-theme="chalkboard"] .omni-prose h1 {
+    color: #14281d !important;
+    border-bottom-color: #2d523d !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose h2 {
+    color: #15803d !important;
+    border-bottom-color: #bbf7d0 !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose h3 {
+    color: #b91c1c !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose a {
+    color: #15803d !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose blockquote {
+    border-left-color: #ca8a04 !important;
+    background: #fefce8 !important;
+    color: #3f3f46 !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose code:not(.hljs) {
+    background: #ecfdf5 !important;
+    color: #14532d !important;
+    border-color: #a7f3d0 !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose th {
+    background: #ecfdf5 !important;
+    color: #14532d !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose th,
+  html[data-theme="chalkboard"] .omni-prose td,
+  html[data-theme="chalkboard"] .omni-prose hr {
+    border-color: #bbf7d0 !important;
+  }
+  html[data-theme="chalkboard"] .omni-prose .omni-code-wrap {
+    background: #0e1f16 !important;
+    border-color: #2d523d !important;
   }
 }

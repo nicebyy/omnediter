@@ -267,7 +267,7 @@ ipcMain.handle('omni:print-to-pdf', async (_event, defaultName: string) => {
 
   try {
     const pdfBuf = await mainWindow.webContents.printToPDF({
-      printBackground: false,
+      printBackground: true,
       pageSize: 'A4',
     });
     await fs.writeFile(res.filePath, pdfBuf);
