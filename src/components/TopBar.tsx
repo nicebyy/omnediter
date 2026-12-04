@@ -94,7 +94,12 @@ export const TopBar: React.FC = () => {
   };
 
   return (
-    <header className="no-print titlebar-drag fixed top-0 left-0 right-0 z-40 flex h-12 items-center gap-2 border-b border-[#00f3ff]/25 bg-[#05070e]/92 px-3 backdrop-blur-md">
+    <header
+      onDoubleClick={(e) => {
+        if (e.target === e.currentTarget) handleToggleFullscreen();
+      }}
+      className="no-print titlebar-drag fixed top-0 left-0 right-0 z-40 flex h-12 select-none items-center gap-2 border-b border-[#00f3ff]/25 bg-[#05070e]/92 px-3 backdrop-blur-md"
+    >
       {/* Top-Left Utility Menu + Sidebar Toggle + Brand */}
       <div className="titlebar-no-drag flex items-center gap-1.5">
         <div ref={leftMenuRef} className="relative">
@@ -241,8 +246,13 @@ export const TopBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Document Tabs + Add Tab (+) Button */}
-      <div className="titlebar-no-drag flex flex-1 items-center gap-1 overflow-x-auto px-2">
+      {/* Document Tabs + Add Tab (+) Button (empty space remains draggable / double-click to maximize) */}
+      <div
+        onDoubleClick={(e) => {
+          if (e.target === e.currentTarget) handleToggleFullscreen();
+        }}
+        className="flex flex-1 items-center gap-1 overflow-x-auto px-2"
+      >
         {documents.map((doc) => {
           const active = doc.id === activeDocId;
           const badge = getKindBadge(doc.kind);
@@ -250,7 +260,7 @@ export const TopBar: React.FC = () => {
             <div
               key={doc.id}
               onClick={() => setActiveDoc(doc.id)}
-              className={`group flex h-8 max-w-[200px] shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition ${
+              className={`titlebar-no-drag group flex h-8 max-w-[200px] shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition ${
                 active
                   ? 'border-[#00f3ff]/60 bg-[#0c1322] text-white shadow-[0_0_12px_rgba(0,243,255,0.18)]'
                   : 'border-slate-800/80 bg-[#0a0f1d]/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
@@ -289,7 +299,7 @@ export const TopBar: React.FC = () => {
           onClick={() => setActiveDoc(null)}
           title="+"
           aria-label="New Tab"
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-slate-800 bg-[#0a0f1d] text-slate-400 transition hover:border-[#00f3ff]/60 hover:bg-[#00f3ff]/10 hover:text-[#00f3ff]"
+          className="titlebar-no-drag grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-slate-800 bg-[#0a0f1d] text-slate-400 transition hover:border-[#00f3ff]/60 hover:bg-[#00f3ff]/10 hover:text-[#00f3ff]"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
