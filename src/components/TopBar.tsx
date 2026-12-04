@@ -4,14 +4,18 @@ import {
   CheckCircle2,
   Command,
   Copy,
+  FileCode2,
   FileDown,
   FilePlus2,
+  FolderOpen,
+  Layers,
   Loader2,
   Maximize2,
   Menu,
   Minus,
   PanelLeft,
   Plus,
+  Presentation,
   Printer,
   Redo2,
   Replace,
@@ -35,6 +39,11 @@ export const TopBar: React.FC = () => {
     closeDocument,
     closeOtherTabs,
     closeRightTabs,
+    createNewMarkdown,
+    createNewHwp,
+    createNewPpt,
+    openFileViaDialog,
+    mergePdfsViaDialog,
     toggleSidebar,
     saveDocument,
     printActiveDocument,
@@ -48,6 +57,7 @@ export const TopBar: React.FC = () => {
   } = useAppStore();
 
   const [leftMenuOpen, setLeftMenuOpen] = useState(false);
+  const [newTabMenu, setNewTabMenu] = useState<{ x: number; y: number } | null>(null);
   const [tabMenu, setTabMenu] = useState<{
     docId: string;
     index: number;
@@ -55,23 +65,34 @@ export const TopBar: React.FC = () => {
     y: number;
   } | null>(null);
   const leftMenuRef = useRef<HTMLDivElement | null>(null);
+  const newTabBtnRef = useRef<HTMLButtonElement | null>(null);
+  const newTabMenuRef = useRef<HTMLDivElement | null>(null);
   const tabMenuRef = useRef<HTMLDivElement | null>(null);
   const lang = settings.language;
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? null;
 
   useEffect(() => {
-    if (!leftMenuOpen && !tabMenu) return;
+    if (!leftMenuOpen && !tabMenu && !newTabMenu) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (leftMenuRef.current && !leftMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (leftMenuRef.current && !leftMenuRef.current.contains(target)) {
         setLeftMenuOpen(false);
       }
-      if (tabMenuRef.current && !tabMenuRef.current.contains(e.target as Node)) {
+      if (tabMenuRef.current && !tabMenuRef.current.contains(target)) {
         setTabMenu(null);
+      }
+      if (
+        newTabMenuRef.current &&
+        !newTabMenuRef.current.contains(target) &&
+        newTabBtnRef.current &&
+        !newTabBtnRef.current.contains(target)
+      ) {
+        setNewTabMenu(null);
       }
     };
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [leftMenuOpen, tabMenu]);
+  }, [leftMenuOpen, tabMenu, newTabMenu]);
 
   const renderSaveBadge = () => {
     if (!activeDoc) return null;
@@ -422,8 +443,17 @@ export const TopBar: React.FC = () => {
         })}
 
         <button
+          ref={newTabBtnRef}
           type="button"
-          onClick={() => setActiveDoc(null)}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (newTabMenu) {
+              setNewTabMenu(null);
+            } else {
+              const r = e.currentTarget.getBoundingClientRect();
+              setNewTabMenu({ x: r.left, y: r.bottom + 6 });
+            }
+          }}
           title="+"
           aria-label="New Tab"
           className="titlebar-no-drag grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-slate-800 bg-[#0a0f1d] text-slate-400 transition hover:border-[#00f3ff]/60 hover:bg-[#00f3ff]/10 hover:text-[#00f3ff]"
@@ -520,6 +550,73 @@ export const TopBar: React.FC = () => {
           </div>
         );
       })()}
+      {newTabMenu && (
+        <div
+          ref={newTabMenuRef}
+          style={{
+            left: Math.min(newTabMenu.x, window.innerWidth - 210),
+            top: newTabMenu.y,
+          }}
+          className="titlebar-no-drag fixed z-50 w-48 overflow-hidden rounded-xl border border-[#00f3ff]/40 bg-[#0a0f1d]/98 p-1 shadow-[0_0_24px_rgba(0,243,255,0.2)] backdrop-blur-md"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setNewTabMenu(null);
+              createNewMarkdown();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
+          >
+            <FileCode2 className="h-3.5 w-3.5 text-[#00f3ff]" />
+            {translate(lang, 'topbar.newMd')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNewTabMenu(null);
+              createNewHwp();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#ff007f]/15 hover:text-[#ff007f]"
+          >
+            <FilePlus2 className="h-3.5 w-3.5 text-[#ff007f]" />
+            {translate(lang, 'topbar.newHwp')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNewTabMenu(null);
+              createNewPpt();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#ffb800]/15 hover:text-[#ffb800]"
+          >
+            <Presentation className="h-3.5 w-3.5 text-[#ffb800]" />
+            {translate(lang, 'topbar.newPpt')}
+          </button>
+          <div className="my-1 h-px bg-slate-800" />
+          <button
+            type="button"
+            onClick={() => {
+              setNewTabMenu(null);
+              void openFileViaDialog();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-[#00f3ff]" />
+            {translate(lang, 'topbar.openFile')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNewTabMenu(null);
+              void mergePdfsViaDialog();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#00ff9d]/15 hover:text-[#00ff9d]"
+          >
+            <Layers className="h-3.5 w-3.5 text-[#00ff9d]" />
+            {translate(lang, 'topbar.mergePdf')}
+          </button>
+        </div>
+      )}
     </header>
   );
 };
