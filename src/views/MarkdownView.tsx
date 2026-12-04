@@ -72,6 +72,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
   const [isResizing, setIsResizing] = useState(false);
   const syncScrollRef = useRef(syncScroll);
   syncScrollRef.current = syncScroll;
+  const syncSourceRef = useRef<'editor' | 'preview' | null>(null);
 
   const text = doc.markdownText ?? '';
   const stats = useMemo(() => computeMarkdownStats(text), [text]);
@@ -106,25 +107,55 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
     viewRef.current = view;
 
     const scroller = view.scrollDOM;
-    const handleScroll = () => {
+    const handleEditorScroll = () => {
       if (!syncScrollRef.current || !previewRef.current) return;
+      if (syncSourceRef.current === 'preview') return;
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
       if (maxScroll <= 0) return;
       const ratio = scroller.scrollTop / maxScroll;
       const previewMax =
         previewRef.current.scrollHeight - previewRef.current.clientHeight;
+      if (previewMax <= 0) return;
+      syncSourceRef.current = 'editor';
       previewRef.current.scrollTop = ratio * previewMax;
+      requestAnimationFrame(() => {
+        if (syncSourceRef.current === 'editor') syncSourceRef.current = null;
+      });
     };
-    scroller.addEventListener('scroll', handleScroll);
+    scroller.addEventListener('scroll', handleEditorScroll);
 
     return () => {
-      scroller.removeEventListener('scroll', handleScroll);
+      scroller.removeEventListener('scroll', handleEditorScroll);
       view.destroy();
       viewRef.current = null;
     };
     // Re-create CodeMirror when switching active doc or toggling out of preview-only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.id, markdownViewMode === 'preview']);
+
+  useEffect(() => {
+    const previewEl = previewRef.current;
+    if (!previewEl || markdownViewMode !== 'split') return;
+
+    const handlePreviewScroll = () => {
+      const editorScroller = viewRef.current?.scrollDOM;
+      if (!syncScrollRef.current || !editorScroller) return;
+      if (syncSourceRef.current === 'editor') return;
+      const previewMax = previewEl.scrollHeight - previewEl.clientHeight;
+      if (previewMax <= 0) return;
+      const ratio = previewEl.scrollTop / previewMax;
+      const editorMax = editorScroller.scrollHeight - editorScroller.clientHeight;
+      if (editorMax <= 0) return;
+      syncSourceRef.current = 'preview';
+      editorScroller.scrollTop = ratio * editorMax;
+      requestAnimationFrame(() => {
+        if (syncSourceRef.current === 'preview') syncSourceRef.current = null;
+      });
+    };
+
+    previewEl.addEventListener('scroll', handlePreviewScroll);
+    return () => previewEl.removeEventListener('scroll', handlePreviewScroll);
+  }, [doc.id, markdownViewMode]);
 
   useEffect(() => {
     const view = viewRef.current;
