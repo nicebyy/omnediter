@@ -31,6 +31,8 @@ export const App: React.FC = () => {
     saveDocument,
     printActiveDocument,
     restoreSession,
+    undoActiveDocument,
+    redoActiveDocument,
   } = useAppStore();
 
   const [findOpen, setFindOpen] = useState(false);
@@ -112,6 +114,16 @@ export const App: React.FC = () => {
           setFindOpen(true);
           setShowReplace(false);
         }
+      } else if (key === 'z' && !e.shiftKey) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('.cm-editor')) return;
+        e.preventDefault();
+        undoActiveDocument();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('.cm-editor')) return;
+        e.preventDefault();
+        redoActiveDocument();
       } else if (key === 'r') {
         e.preventDefault();
         if (activeDocId && canReplace) {
@@ -131,9 +143,11 @@ export const App: React.FC = () => {
     documents,
     openFileViaDialog,
     printActiveDocument,
+    redoActiveDocument,
     saveDocument,
     setActiveDoc,
     toggleSidebar,
+    undoActiveDocument,
   ]);
 
   // Global Ctrl + Mouse Wheel Zoom with transient top-right HUD

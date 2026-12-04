@@ -485,7 +485,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
             suppressContentEditableWarning
             spellCheck={false}
             ref={(el) => {
-              if (el && el.textContent !== ann.text && document.activeElement !== el) {
+              if (el && el.textContent !== ann.text) {
                 el.textContent = ann.text;
               }
               if (el && isSelected && document.activeElement !== el) {

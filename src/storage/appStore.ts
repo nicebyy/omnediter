@@ -78,6 +78,8 @@ interface AppState {
   printActiveDocument: () => Promise<void>;
   exportActiveAsPdf: () => Promise<void>;
   restoreSession: () => Promise<void>;
+  undoActiveDocument: () => void;
+  redoActiveDocument: () => void;
 }
 
 async function serializeDocumentForDisk(doc: OpenDocument): Promise<Uint8Array | string> {
@@ -116,8 +118,50 @@ function getSaveFilters(kind: DocumentKind, currentName: string) {
   }
 }
 
+type DocSnapshot = {
+  markdownText?: string;
+  pdfPages?: PdfPageMeta[];
+  pdfAnnotations?: PdfAnnotation[];
+  hwpData?: HwpDocumentData;
+  pptData?: PptDocumentData;
+};
+
+const MAX_UNDO_HISTORY = 50;
+
 export const useAppStore = create<AppState>((set, get) => {
   let isRestoring = false;
+  const undoStacks = new Map<string, DocSnapshot[]>();
+  const redoStacks = new Map<string, DocSnapshot[]>();
+  let lastSnapshotAt = 0;
+  let lastSnapshotDocId = '';
+
+  const takeSnapshot = (doc: OpenDocument): DocSnapshot => ({
+    markdownText: doc.markdownText,
+    pdfPages: doc.pdfPages ? structuredClone(doc.pdfPages) : undefined,
+    pdfAnnotations: doc.pdfAnnotations ? structuredClone(doc.pdfAnnotations) : undefined,
+    hwpData: doc.hwpData ? structuredClone(doc.hwpData) : undefined,
+    pptData: doc.pptData ? structuredClone(doc.pptData) : undefined,
+  });
+
+  const pushUndo = (doc: OpenDocument, coalesceMs = 0) => {
+    const now = Date.now();
+    const stack = undoStacks.get(doc.id) ?? [];
+    if (
+      coalesceMs > 0 &&
+      lastSnapshotDocId === doc.id &&
+      now - lastSnapshotAt < coalesceMs &&
+      stack.length > 0
+    ) {
+      lastSnapshotAt = now;
+      return;
+    }
+    stack.push(takeSnapshot(doc));
+    if (stack.length > MAX_UNDO_HISTORY) stack.shift();
+    undoStacks.set(doc.id, stack);
+    redoStacks.set(doc.id, []);
+    lastSnapshotAt = now;
+    lastSnapshotDocId = doc.id;
+  };
 
   const syncSession = () => {
     if (isRestoring) return;
@@ -501,6 +545,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     updateMarkdownText: (docId, text) => {
+      const prev = get().documents.find((d) => d.id === docId);
+      if (prev) pushUndo(prev, 600);
       set((s) => ({
         documents: s.documents.map((d) =>
           d.id === docId
@@ -512,6 +558,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     updatePdfState: (docId, pages, annotations) => {
+      const prev = get().documents.find((d) => d.id === docId);
+      if (prev) pushUndo(prev, 450);
       set((s) => ({
         documents: s.documents.map((d) =>
           d.id === docId
@@ -529,6 +577,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     updateHwpData: (docId, hwpData) => {
+      const prev = get().documents.find((d) => d.id === docId);
+      if (prev) pushUndo(prev, 500);
       set((s) => ({
         documents: s.documents.map((d) =>
           d.id === docId
@@ -540,6 +590,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     updatePptData: (docId, pptData) => {
+      const prev = get().documents.find((d) => d.id === docId);
+      if (prev) pushUndo(prev, 500);
       set((s) => ({
         documents: s.documents.map((d) =>
           d.id === docId
@@ -833,6 +885,64 @@ export const useAppStore = create<AppState>((set, get) => {
         isRestoring = false;
         syncSession();
       }
+    },
+
+    undoActiveDocument: () => {
+      const { activeDocId, documents } = get();
+      if (!activeDocId) return;
+      const doc = documents.find((d) => d.id === activeDocId);
+      if (!doc) return;
+      const stack = undoStacks.get(doc.id);
+      if (!stack || stack.length === 0) return;
+
+      const prevSnap = stack.pop()!;
+      const redo = redoStacks.get(doc.id) ?? [];
+      redo.push(takeSnapshot(doc));
+      redoStacks.set(doc.id, redo);
+      lastSnapshotAt = 0;
+
+      set((s) => ({
+        documents: s.documents.map((d) =>
+          d.id === doc.id
+            ? {
+                ...d,
+                ...prevSnap,
+                isDirty: true,
+                saveStatus: 'unsaved',
+              }
+            : d
+        ),
+      }));
+      triggerAutosave(doc.id);
+    },
+
+    redoActiveDocument: () => {
+      const { activeDocId, documents } = get();
+      if (!activeDocId) return;
+      const doc = documents.find((d) => d.id === activeDocId);
+      if (!doc) return;
+      const redo = redoStacks.get(doc.id);
+      if (!redo || redo.length === 0) return;
+
+      const nextSnap = redo.pop()!;
+      const stack = undoStacks.get(doc.id) ?? [];
+      stack.push(takeSnapshot(doc));
+      undoStacks.set(doc.id, stack);
+      lastSnapshotAt = 0;
+
+      set((s) => ({
+        documents: s.documents.map((d) =>
+          d.id === doc.id
+            ? {
+                ...d,
+                ...nextSnap,
+                isDirty: true,
+                saveStatus: 'unsaved',
+              }
+            : d
+        ),
+      }));
+      triggerAutosave(doc.id);
     },
   };
 });
