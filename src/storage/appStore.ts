@@ -29,6 +29,7 @@ import type {
   PdfPageMeta,
   PptDocumentData,
   RecentFileEntry,
+  ThemeMode,
 } from '../types/document';
 
 function uid(prefix = 'doc'): string {
@@ -44,6 +45,7 @@ interface AppState {
   zoom: number;
   pdfEditing: boolean;
   settings: AppSettings;
+  settingsOpen: boolean;
   recentFiles: RecentFileEntry[];
   toastMessage: string | null;
 
@@ -53,6 +55,9 @@ interface AppState {
   setPdfEditing: (editing: boolean) => void;
   toggleSidebar: () => void;
   setLanguage: (lang: LanguageCode) => void;
+  setTheme: (theme: ThemeMode) => void;
+  toggleScanlines: () => void;
+  setSettingsOpen: (open: boolean) => void;
   toggleAutosave: () => void;
   showToast: (msg: string | null) => void;
 
@@ -250,6 +255,7 @@ export const useAppStore = create<AppState>((set, get) => {
     zoom: 1,
     pdfEditing: false,
     settings: loadSettings(),
+    settingsOpen: false,
     recentFiles: loadRecentFiles(),
     toastMessage: null,
 
@@ -271,6 +277,22 @@ export const useAppStore = create<AppState>((set, get) => {
         saveSettings(next);
         return { settings: next };
       }),
+
+    setTheme: (theme) =>
+      set((s) => {
+        const next = { ...s.settings, theme };
+        saveSettings(next);
+        return { settings: next };
+      }),
+
+    toggleScanlines: () =>
+      set((s) => {
+        const next = { ...s.settings, scanlinesEnabled: !s.settings.scanlinesEnabled };
+        saveSettings(next);
+        return { settings: next };
+      }),
+
+    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
     toggleAutosave: () =>
       set((s) => {

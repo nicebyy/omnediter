@@ -12,6 +12,7 @@ import {
   Plus,
   Printer,
   Save,
+  Settings,
   X,
 } from 'lucide-react';
 import { AllInOneMenu } from './AllInOneMenu';
@@ -31,6 +32,7 @@ export const TopBar: React.FC = () => {
     printActiveDocument,
     exportActiveAsPdf,
     toggleAutosave,
+    setSettingsOpen,
   } = useAppStore();
 
   const [leftMenuOpen, setLeftMenuOpen] = useState(false);
@@ -182,6 +184,18 @@ export const TopBar: React.FC = () => {
                     settings.autosaveEnabled ? 'bg-[#00ff9d]' : 'bg-slate-600'
                   }`}
                 />
+              </button>
+              <div className="my-1 h-px bg-slate-800" />
+              <button
+                type="button"
+                onClick={() => {
+                  setLeftMenuOpen(false);
+                  setSettingsOpen(true);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-[#00f3ff]/15 hover:text-[#00f3ff]"
+              >
+                <Settings className="h-3.5 w-3.5 text-[#00f3ff]" />
+                {translate(lang, 'settings.title')}
               </button>
             </div>
           )}

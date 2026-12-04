@@ -113,6 +113,17 @@ export const ko = {
     autosaveDraft: '로컬 임시저장 활성',
     shortcutHint: 'Ctrl+S 저장 · Ctrl+P 인쇄 · Ctrl+O 열기',
   },
+  settings: {
+    title: '설정',
+    theme: '테마',
+    themeCyberpunk: '사이버펑크',
+    themeWhite: '화이트',
+    themeDark: '다크',
+    themeChalkboard: '칠판',
+    language: '언어',
+    autosave: '실시간 자동저장',
+    scanlines: 'CRT 스캔라인 효과',
+  },
 } as const;
 
 export type TranslationDict = typeof ko;

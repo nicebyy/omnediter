@@ -11,6 +11,7 @@ export const APP_CONFIG = {
   },
   defaultSettings: {
     language: 'ko' as const,
+    theme: 'cyberpunk' as const,
     autosaveEnabled: true,
     sidebarOpen: true,
     scanlinesEnabled: true,

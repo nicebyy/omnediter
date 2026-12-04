@@ -113,4 +113,15 @@ export const en = {
     autosaveDraft: 'Local Draft Recovery Active',
     shortcutHint: 'Ctrl+S Save · Ctrl+P Print · Ctrl+O Open',
   },
+  settings: {
+    title: 'Settings',
+    theme: 'Theme',
+    themeCyberpunk: 'Cyberpunk',
+    themeWhite: 'White',
+    themeDark: 'Dark',
+    themeChalkboard: 'Chalkboard',
+    language: 'Language',
+    autosave: 'Real-time Autosave',
+    scanlines: 'CRT Scanlines',
+  },
 } as const;

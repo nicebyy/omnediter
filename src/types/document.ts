@@ -88,8 +88,11 @@ export interface RecentFileEntry {
   lastOpenedAt: number;
 }
 
+export type ThemeMode = 'cyberpunk' | 'white' | 'dark' | 'chalkboard';
+
 export interface AppSettings {
   language: LanguageCode;
+  theme: ThemeMode;
   autosaveEnabled: boolean;
   sidebarOpen: boolean;
   scanlinesEnabled: boolean;

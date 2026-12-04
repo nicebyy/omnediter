@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CyberCat } from './components/CyberCat';
 import { EmptyState } from './components/EmptyState';
 import { FindReplaceBar } from './components/FindReplaceBar';
+import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -25,6 +26,7 @@ export const App: React.FC = () => {
     setActiveDoc,
     closeDocument,
     toggleSidebar,
+    setSettingsOpen,
     openFromBytes,
     openFileViaDialog,
     openRecentFile,
@@ -47,6 +49,11 @@ export const App: React.FC = () => {
       !(activeDoc.kind === 'markdown' && markdownViewMode === 'preview') &&
       !(activeDoc.kind === 'pdf' && !pdfEditing)
   );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+    document.documentElement.classList.toggle('dark', settings.theme !== 'white');
+  }, [settings.theme]);
 
   useEffect(() => {
     void restoreSession();
@@ -124,6 +131,9 @@ export const App: React.FC = () => {
         if (target?.closest('.cm-editor')) return;
         e.preventDefault();
         redoActiveDocument();
+      } else if (key === ',') {
+        e.preventDefault();
+        setSettingsOpen(true);
       } else if (key === 'r') {
         e.preventDefault();
         if (activeDocId && canReplace) {
@@ -146,6 +156,7 @@ export const App: React.FC = () => {
     redoActiveDocument,
     saveDocument,
     setActiveDoc,
+    setSettingsOpen,
     toggleSidebar,
     undoActiveDocument,
   ]);
@@ -184,11 +195,12 @@ export const App: React.FC = () => {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => void handleDrop(e)}
       className={`relative h-screen w-screen overflow-hidden bg-[#05070e] text-slate-100 ${
-        settings.scanlinesEnabled ? 'cyber-scanlines' : ''
+        settings.theme === 'cyberpunk' && settings.scanlinesEnabled ? 'cyber-scanlines' : ''
       }`}
     >
       <TopBar />
       <Sidebar />
+      <SettingsModal />
       <FindReplaceBar
         open={findOpen}
         showReplace={showReplace}
