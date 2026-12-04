@@ -30,6 +30,7 @@ export const App: React.FC = () => {
     openRecentFile,
     saveDocument,
     printActiveDocument,
+    restoreSession,
   } = useAppStore();
 
   const [findOpen, setFindOpen] = useState(false);
@@ -44,6 +45,10 @@ export const App: React.FC = () => {
       !(activeDoc.kind === 'markdown' && markdownViewMode === 'preview') &&
       !(activeDoc.kind === 'pdf' && !pdfEditing)
   );
+
+  useEffect(() => {
+    void restoreSession();
+  }, [restoreSession]);
 
   useEffect(() => {
     if (!canReplace && showReplace) {

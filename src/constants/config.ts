@@ -6,6 +6,7 @@ export const APP_CONFIG = {
   storageKeys: {
     recentFiles: 'omniediter:recent-files',
     draftPrefix: 'omniediter:draft:',
+    session: 'omniediter:session',
     settings: 'omniediter:settings',
   },
   defaultSettings: {

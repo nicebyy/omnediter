@@ -8,11 +8,14 @@ import { detectDocumentKind } from '../utils/fileType';
 import { downloadDataInBrowser, pickFilesInBrowser } from '../utils/filePicker';
 import {
   clearLocalDraft,
+  loadLocalDraft,
   loadRecentFiles,
+  loadSession,
   loadSettings,
   pushRecentFile,
   removeRecentFile,
   saveLocalDraft,
+  saveSession,
   saveSettings,
 } from './draftStore';
 import type {
@@ -74,6 +77,7 @@ interface AppState {
   saveDocument: (docId: string, forceSaveAs?: boolean) => Promise<boolean>;
   printActiveDocument: () => Promise<void>;
   exportActiveAsPdf: () => Promise<void>;
+  restoreSession: () => Promise<void>;
 }
 
 async function serializeDocumentForDisk(doc: OpenDocument): Promise<Uint8Array | string> {
@@ -113,18 +117,40 @@ function getSaveFilters(kind: DocumentKind, currentName: string) {
 }
 
 export const useAppStore = create<AppState>((set, get) => {
+  let isRestoring = false;
+
+  const syncSession = () => {
+    if (isRestoring) return;
+    const { documents, activeDocId } = get();
+    saveSession({
+      activeDocId,
+      tabs: documents.map((d) => ({
+        id: d.id,
+        name: d.name,
+        path: d.path,
+        kind: d.kind,
+        isDirty: d.isDirty,
+      })),
+    });
+  };
+
   const triggerAutosave = (docId: string) => {
     const state = get();
     const doc = state.documents.find((d) => d.id === docId);
     if (!doc) return;
 
-    // Always persist lightweight local draft immediately for crash recovery
+    // Always persist lightweight local draft immediately for crash/restart recovery
     if (doc.kind === 'markdown' && doc.markdownText !== undefined) {
       saveLocalDraft(doc.id, doc.markdownText);
     } else if (doc.kind === 'hwp' && doc.hwpData) {
       saveLocalDraft(doc.id, JSON.stringify(doc.hwpData));
     } else if (doc.kind === 'pptx' && doc.pptData) {
       saveLocalDraft(doc.id, JSON.stringify(doc.pptData));
+    } else if (doc.kind === 'pdf' && doc.pdfPages) {
+      saveLocalDraft(
+        doc.id,
+        JSON.stringify({ pages: doc.pdfPages, annotations: doc.pdfAnnotations ?? [] })
+      );
     }
 
     if (!state.settings.autosaveEnabled) return;
@@ -220,9 +246,12 @@ export const useAppStore = create<AppState>((set, get) => {
       }
     },
 
-    setActiveDoc: (id) => set({ activeDocId: id }),
+    setActiveDoc: (id) => {
+      set({ activeDocId: id });
+      syncSession();
+    },
 
-    closeDocument: (id) =>
+    closeDocument: (id) => {
       set((s) => {
         clearLocalDraft(id);
         const remaining = s.documents.filter((d) => d.id !== id);
@@ -233,10 +262,14 @@ export const useAppStore = create<AppState>((set, get) => {
               : null
             : s.activeDocId;
         return { documents: remaining, activeDocId: nextActive };
-      }),
+      });
+      syncSession();
+    },
 
     createNewMarkdown: () => {
       const id = uid('md');
+      const initialText =
+        '# OMNI//EDITER Markdown\n\n좌측 에디터에서 작성하면 우측 프리뷰에 실시간 반영됩니다.\n\n- **실시간 자동저장** 지원\n- 수식 지원: $E = mc^2$\n- 코드 하이라이팅 지원\n\n```ts\nconst studio = "OMNI//EDITER";\nconsole.log(studio);\n```\n';
       const doc: OpenDocument = {
         id,
         name: 'untitled.md',
@@ -245,18 +278,20 @@ export const useAppStore = create<AppState>((set, get) => {
         isDirty: false,
         saveStatus: 'saved',
         lastSavedAt: null,
-        markdownText:
-          '# OMNI//EDITER Markdown\n\n좌측 에디터에서 작성하면 우측 프리뷰에 실시간 반영됩니다.\n\n- **실시간 자동저장** 지원\n- 수식 지원: $E = mc^2$\n- 코드 하이라이팅 지원\n\n```ts\nconst studio = "OMNI//EDITER";\nconsole.log(studio);\n```\n',
+        markdownText: initialText,
       };
+      saveLocalDraft(id, initialText);
       set((s) => ({
         documents: [...s.documents, doc],
         activeDocId: id,
         markdownViewMode: 'split',
       }));
+      syncSession();
     },
 
     createNewHwp: () => {
       const id = uid('hwp');
+      const hwpData = createDefaultHwpDocument('새 한글 문서');
       const doc: OpenDocument = {
         id,
         name: '새문서.hwpx',
@@ -265,13 +300,16 @@ export const useAppStore = create<AppState>((set, get) => {
         isDirty: false,
         saveStatus: 'saved',
         lastSavedAt: null,
-        hwpData: createDefaultHwpDocument('새 한글 문서'),
+        hwpData,
       };
+      saveLocalDraft(id, JSON.stringify(hwpData));
       set((s) => ({ documents: [...s.documents, doc], activeDocId: id }));
+      syncSession();
     },
 
     createNewPpt: () => {
       const id = uid('ppt');
+      const pptData = createDefaultPptDocument('OMNI//DECK 프레젠테이션');
       const doc: OpenDocument = {
         id,
         name: 'presentation.pptx',
@@ -280,9 +318,11 @@ export const useAppStore = create<AppState>((set, get) => {
         isDirty: false,
         saveStatus: 'saved',
         lastSavedAt: null,
-        pptData: createDefaultPptDocument('OMNI//DECK 프레젠테이션'),
+        pptData,
       };
+      saveLocalDraft(id, JSON.stringify(pptData));
       set((s) => ({ documents: [...s.documents, doc], activeDocId: id }));
+      syncSession();
     },
 
     openFromBytes: async (fileName, filePath, data, text) => {
@@ -371,6 +411,7 @@ export const useAppStore = create<AppState>((set, get) => {
           activeDocId: id,
           recentFiles: updatedRecent,
         }));
+        syncSession();
       } catch (err) {
         get().showToast(
           err instanceof Error ? err.message : '파일을 열 수 없습니다.'
@@ -590,6 +631,7 @@ export const useAppStore = create<AppState>((set, get) => {
             ),
             recentFiles: updatedRecent,
           }));
+          syncSession();
           return true;
         }
 
@@ -630,6 +672,166 @@ export const useAppStore = create<AppState>((set, get) => {
         }
       } else {
         window.print();
+      }
+    },
+
+    restoreSession: async () => {
+      const saved = loadSession();
+      if (!saved || saved.tabs.length === 0) return;
+
+      isRestoring = true;
+      try {
+        const restoredDocs: OpenDocument[] = [];
+        for (const tab of saved.tabs) {
+          const draft = loadLocalDraft(tab.id);
+
+          if (tab.path && window.omniAPI) {
+            const res = await window.omniAPI.readFile(tab.path);
+            if (!res.canceled && res.fileName) {
+              if (tab.kind === 'markdown') {
+                restoredDocs.push({
+                  id: tab.id,
+                  name: res.fileName,
+                  path: tab.path,
+                  kind: 'markdown',
+                  isDirty: tab.isDirty && draft !== null,
+                  saveStatus: tab.isDirty && draft !== null ? 'unsaved' : 'saved',
+                  lastSavedAt: Date.now(),
+                  markdownText: draft ?? res.text ?? '',
+                });
+              } else if (tab.kind === 'pdf' && res.data) {
+                const bytes = new Uint8Array(res.data);
+                let pdfPages = await inspectPdfPages(bytes);
+                let pdfAnnotations: PdfAnnotation[] = [];
+                if (draft) {
+                  try {
+                    const parsed = JSON.parse(draft) as {
+                      pages?: PdfPageMeta[];
+                      annotations?: PdfAnnotation[];
+                    };
+                    if (parsed.pages) pdfPages = parsed.pages;
+                    if (parsed.annotations) pdfAnnotations = parsed.annotations;
+                  } catch {
+                    // Ignore invalid draft
+                  }
+                }
+                restoredDocs.push({
+                  id: tab.id,
+                  name: res.fileName,
+                  path: tab.path,
+                  kind: 'pdf',
+                  isDirty: tab.isDirty && draft !== null,
+                  saveStatus: tab.isDirty && draft !== null ? 'unsaved' : 'saved',
+                  lastSavedAt: Date.now(),
+                  pdfBytes: bytes,
+                  pdfPages,
+                  pdfAnnotations,
+                });
+              } else if (tab.kind === 'hwp' && res.data) {
+                let hwpData = await parseHwpBuffer(new Uint8Array(res.data), res.fileName);
+                if (draft) {
+                  try {
+                    hwpData = JSON.parse(draft) as HwpDocumentData;
+                  } catch {
+                    // Ignore
+                  }
+                }
+                restoredDocs.push({
+                  id: tab.id,
+                  name: res.fileName,
+                  path: tab.path,
+                  kind: 'hwp',
+                  isDirty: tab.isDirty && draft !== null,
+                  saveStatus: tab.isDirty && draft !== null ? 'unsaved' : 'saved',
+                  lastSavedAt: Date.now(),
+                  hwpData,
+                });
+              } else if (tab.kind === 'pptx' && res.data) {
+                let pptData = await parsePptxBuffer(new Uint8Array(res.data), res.fileName);
+                if (draft) {
+                  try {
+                    pptData = JSON.parse(draft) as PptDocumentData;
+                  } catch {
+                    // Ignore
+                  }
+                }
+                restoredDocs.push({
+                  id: tab.id,
+                  name: res.fileName,
+                  path: tab.path,
+                  kind: 'pptx',
+                  isDirty: tab.isDirty && draft !== null,
+                  saveStatus: tab.isDirty && draft !== null ? 'unsaved' : 'saved',
+                  lastSavedAt: Date.now(),
+                  pptData,
+                });
+              }
+            }
+          } else if (draft !== null) {
+            if (tab.kind === 'markdown') {
+              restoredDocs.push({
+                id: tab.id,
+                name: tab.name,
+                path: null,
+                kind: 'markdown',
+                isDirty: tab.isDirty,
+                saveStatus: tab.isDirty ? 'unsaved' : 'saved',
+                lastSavedAt: null,
+                markdownText: draft,
+              });
+            } else if (tab.kind === 'hwp') {
+              try {
+                restoredDocs.push({
+                  id: tab.id,
+                  name: tab.name,
+                  path: null,
+                  kind: 'hwp',
+                  isDirty: tab.isDirty,
+                  saveStatus: tab.isDirty ? 'unsaved' : 'saved',
+                  lastSavedAt: null,
+                  hwpData: JSON.parse(draft) as HwpDocumentData,
+                });
+              } catch {
+                // Ignore
+              }
+            } else if (tab.kind === 'pptx') {
+              try {
+                restoredDocs.push({
+                  id: tab.id,
+                  name: tab.name,
+                  path: null,
+                  kind: 'pptx',
+                  isDirty: tab.isDirty,
+                  saveStatus: tab.isDirty ? 'unsaved' : 'saved',
+                  lastSavedAt: null,
+                  pptData: JSON.parse(draft) as PptDocumentData,
+                });
+              } catch {
+                // Ignore
+              }
+            }
+          }
+        }
+
+        if (restoredDocs.length > 0) {
+          const validActive = restoredDocs.some((d) => d.id === saved.activeDocId)
+            ? saved.activeDocId
+            : restoredDocs[0].id;
+          set((s) => {
+            const existingPaths = new Set(s.documents.map((d) => d.path).filter(Boolean));
+            const uniqueRestored = restoredDocs.filter(
+              (d) => !d.path || !existingPaths.has(d.path)
+            );
+            const merged = [...uniqueRestored, ...s.documents];
+            return {
+              documents: merged,
+              activeDocId: s.activeDocId ?? validActive,
+            };
+          });
+        }
+      } finally {
+        isRestoring = false;
+        syncSession();
       }
     },
   };
