@@ -784,20 +784,37 @@ html[data-theme="chalkboard"] .cm-activeLine {
 
 /* Clean White-Paper Print Stylesheet with Theme-Matched Highlighting */
 @media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+    background: #ffffff;
+  }
+
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
   html,
+  html[data-theme],
   body,
+  html[data-theme] body,
   #root,
+  html[data-theme] #root,
   #root > div,
-  main {
+  main,
+  html[data-theme] main,
+  main > div,
+  main > div > div,
+  .print-area,
+  html[data-theme] .print-area {
     background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
     color: #1e293b !important;
     width: 100% !important;
     height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
@@ -809,18 +826,6 @@ html[data-theme="chalkboard"] .cm-activeLine {
   .no-print,
   .cyber-scanlines::before {
     display: none !important;
-  }
-
-  .print-area {
-    position: static !important;
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    color: #1e293b !important;
-    padding: 0 !important;
-    margin: 0 !important;
   }
 
   .omni-prose {
