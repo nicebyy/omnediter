@@ -202,14 +202,15 @@ export const App: React.FC = () => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       e.stopPropagation();
+      if (e.deltaY === 0) return;
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
       const current = useAppStore.getState().zoom;
       triggerZoomHud(current + delta);
     };
 
-    document.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
     return () => {
-      document.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('wheel', onWheel, { capture: true });
       if (zoomTimerRef.current) clearTimeout(zoomTimerRef.current);
     };
   }, []);

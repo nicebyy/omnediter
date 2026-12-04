@@ -162,6 +162,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
+  const [baseSize, setBaseSize] = useState<{ w: number; h: number } | null>(null);
   const [textRenderedTick, setTextRenderedTick] = useState(0);
   const [draftRect, setDraftRect] = useState<{
     x: number;
@@ -218,6 +219,10 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         rotation: pageMeta.rotation,
       });
 
+      if (!cancelled) {
+        setBaseSize({ w: viewport.width / zoom, h: viewport.height / zoom });
+      }
+
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -248,12 +253,17 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       }
     };
 
-    void renderPage();
+    const timer = setTimeout(() => {
+      void renderPage();
+    }, baseSize ? 120 : 0);
+
     return () => {
+      clearTimeout(timer);
       cancelled = true;
       renderTask?.cancel();
       textLayer?.cancel();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inView, pdfProxy, pageMeta.originalIndex, pageMeta.rotation, zoom]);
 
   // Highlight matching text spans when Find bar is active
@@ -517,7 +527,15 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         editTool !== 'select' ? 'cursor-crosshair select-none' : 'cursor-default'
       }`}
     >
-      <canvas ref={canvasRef} className="block" />
+      <canvas
+        ref={canvasRef}
+        style={
+          baseSize
+            ? { width: `${baseSize.w * zoom}px`, height: `${baseSize.h * zoom}px` }
+            : undefined
+        }
+        className="block"
+      />
       <div
         ref={textLayerRef}
         className={`textLayer pdf-text-layer ${
@@ -1370,7 +1388,7 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
         </div>
 
         {/* Continuous Scrollable PDF Workspace */}
-        <div className="print-area flex-1 overflow-y-auto bg-[#05070e] p-6 text-center">
+        <div className="print-area flex-1 overflow-auto bg-[#05070e] p-6 text-center">
           {pages.map((pageMeta, idx) => (
             <div key={pageMeta.id} className="block">
               <PdfPageCanvas
