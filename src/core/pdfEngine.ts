@@ -245,7 +245,9 @@ export async function applyPdfEdits(
           if (ctx) {
             ctx.scale(scale, scale);
             ctx.fillStyle = ann.color || '#111827';
-            ctx.font = `${fontSize}px "Pretendard Variable", "Malgun Gothic", sans-serif`;
+            const weight = ann.fontWeight === 'bold' ? '700 ' : '';
+            const family = ann.fontFamily || '"Malgun Gothic", "Pretendard Variable", sans-serif';
+            ctx.font = `${weight}${fontSize}px ${family}`;
             ctx.textBaseline = 'top';
             ctx.fillText(ann.text, 0, 2);
             const { bytes } = await dataUrlToBytes(c.toDataURL('image/png'));

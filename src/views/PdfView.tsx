@@ -37,6 +37,48 @@ interface PdfViewProps {
 
 type PdfEditTool = 'select' | 'text' | 'highlight' | 'draw';
 
+const PDF_FONT_MALGUN = "'Malgun Gothic', 'Apple SD Gothic Neo', 'Pretendard Variable', sans-serif";
+const PDF_FONT_DOTUM = "'Dotum', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
+const PDF_FONT_GULIM = "'Gulim', 'Dotum', 'Apple SD Gothic Neo', sans-serif";
+const PDF_FONT_BATANG = "'Batang', 'Noto Serif KR', Georgia, serif";
+
+const PDF_FONT_OPTIONS = [
+  { labelKey: 'pdf.fontMalgun', value: PDF_FONT_MALGUN },
+  { labelKey: 'pdf.fontDotum', value: PDF_FONT_DOTUM },
+  { labelKey: 'pdf.fontGulim', value: PDF_FONT_GULIM },
+  { labelKey: 'pdf.fontBatang', value: PDF_FONT_BATANG },
+] as const;
+
+interface TextItemMeta {
+  str: string;
+  fontSizePt: number;
+  fontFamily: string;
+  fontWeight: 'normal' | 'bold';
+}
+
+function mapPdfFont(rawFontName: string, styleFontFamily?: string): {
+  fontFamily: string;
+  fontWeight: 'normal' | 'bold';
+} {
+  const name = rawFontName.toLowerCase();
+  const fontWeight: 'normal' | 'bold' = /bold|black|heavy|demi|700|800/i.test(rawFontName)
+    ? 'bold'
+    : 'normal';
+  if (/batang|myeongjo|gungsuh|times|georgia/i.test(name) || styleFontFamily === 'serif') {
+    return { fontFamily: PDF_FONT_BATANG, fontWeight };
+  }
+  if (/gulim/i.test(name)) {
+    return { fontFamily: PDF_FONT_GULIM, fontWeight };
+  }
+  if (/dotum|hcrdotum|hygothic/i.test(name)) {
+    return { fontFamily: PDF_FONT_DOTUM, fontWeight };
+  }
+  if (/malgun|nanum|pretendard|noto/i.test(name)) {
+    return { fontFamily: PDF_FONT_MALGUN, fontWeight };
+  }
+  return { fontFamily: PDF_FONT_DOTUM, fontWeight };
+}
+
 interface PdfThumbnailProps {
   pdfProxy: pdfjsLib.PDFDocumentProxy | null;
   pageNumber: number;
@@ -138,6 +180,8 @@ interface PdfPageCanvasProps {
       w?: number;
       h?: number;
       fontSize?: number;
+      fontFamily?: string;
+      fontWeight?: 'normal' | 'bold';
       bgColor?: string;
       color?: string;
     }
@@ -168,6 +212,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
+  const textItemsMetaRef = useRef<TextItemMeta[]>([]);
   const [inView, setInView] = useState(false);
   const [baseSize, setBaseSize] = useState<{ w: number; h: number } | null>(null);
   const [textRenderedTick, setTextRenderedTick] = useState(0);
@@ -186,6 +231,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     w: number;
     h: number;
     fontSize: number;
+    fontFamily: string;
+    fontWeight: 'normal' | 'bold';
     bgColor: string;
     color: string;
   } | null>(null);
@@ -196,6 +243,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     w: number;
     h: number;
     fontSize: number;
+    fontFamily: string;
+    fontWeight: 'normal' | 'bold';
   } | null>(null);
 
   useEffect(() => {
@@ -266,6 +315,36 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         });
         await textLayer.render();
         if (!cancelled) {
+          try {
+            const tc = await page.getTextContent();
+            const extracted: TextItemMeta[] = [];
+            for (const it of tc.items) {
+              if (!('str' in it) || !it.str.trim()) continue;
+              const fontSizePt =
+                Math.round(Math.hypot(it.transform[2], it.transform[3]) * 10) / 10;
+              let rawFont = '';
+              try {
+                if (page.commonObjs.has(it.fontName)) {
+                  rawFont =
+                    (page.commonObjs.get(it.fontName) as { name?: string })?.name ?? '';
+                }
+              } catch {
+                // Ignore unloaded font obj
+              }
+              const styleFamily = tc.styles?.[it.fontName]?.fontFamily;
+              const mapped = mapPdfFont(rawFont, styleFamily);
+              extracted.push({
+                str: it.str,
+                fontSizePt: fontSizePt > 2 ? fontSizePt : 11,
+                fontFamily: mapped.fontFamily,
+                fontWeight: mapped.fontWeight,
+              });
+            }
+            textItemsMetaRef.current = extracted;
+          } catch {
+            textItemsMetaRef.current = [];
+          }
+
           layerEl.querySelectorAll('span').forEach((span) => {
             const raw = span.textContent ?? '';
             if (raw.length >= 2 && raw.trim() === '') {
@@ -348,17 +427,20 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     const lineW = right - left;
     const lineH = bottom - top;
 
+    const firstLineText = text.split(/\r?\n/)[0]?.trim() || text;
     const anchorEl =
       range.startContainer.nodeType === Node.TEXT_NODE
         ? range.startContainer.parentElement
         : (range.startContainer as HTMLElement);
     const computedPx = anchorEl ? parseFloat(window.getComputedStyle(anchorEl).fontSize) : NaN;
-    const rawPx = Number.isFinite(computedPx) && computedPx > 4 ? computedPx : lineH * 0.8;
-
-    const firstLineText = text.split(/\r?\n/)[0]?.trim() || text;
+    const fallbackPt = Number.isFinite(computedPx) && computedPx > 4 ? (computedPx / zoom) * 0.9 : (lineH / zoom) * 0.78;
+    const metaMatch =
+      textItemsMetaRef.current.find(
+        (m) => m.str.trim() === firstLineText || firstLineText.includes(m.str.trim()) || m.str.includes(firstLineText)
+      ) ?? null;
     const baseFontSize = Math.max(
       8,
-      Math.min(48, Math.round((rawPx / zoom) * 10) / 10)
+      Math.min(48, Math.round((metaMatch?.fontSizePt ?? fallbackPt) * 10) / 10)
     );
 
     setSelectionPill({
@@ -368,6 +450,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       w: Math.min(0.95, lineW / containerRect.width),
       h: Math.min(0.95, lineH / containerRect.height),
       fontSize: baseFontSize,
+      fontFamily: metaMatch?.fontFamily ?? PDF_FONT_DOTUM,
+      fontWeight: metaMatch?.fontWeight ?? 'normal',
     });
   };
 
@@ -424,6 +508,18 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     }
   };
 
+  const findMatchingTextMeta = (txt: string): TextItemMeta | null => {
+    const target = txt.trim();
+    if (!target) return null;
+    return (
+      textItemsMetaRef.current.find((m) => m.str.trim() === target) ??
+      textItemsMetaRef.current.find(
+        (m) => m.str.trim().length > 1 && (target.includes(m.str.trim()) || m.str.includes(target))
+      ) ??
+      null
+    );
+  };
+
   const commitInPlaceSelection = () => {
     if (!selectionPill) return;
     setInlineDraft({
@@ -434,6 +530,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       w: selectionPill.w,
       h: selectionPill.h,
       fontSize: selectionPill.fontSize,
+      fontFamily: selectionPill.fontFamily,
+      fontWeight: selectionPill.fontWeight,
       bgColor: sampleBgHex(selectionPill.x, selectionPill.y),
       color: sampleFgHex(selectionPill.x, selectionPill.y, selectionPill.w, selectionPill.h),
     });
@@ -449,6 +547,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
         w: inlineDraft.w,
         h: inlineDraft.h,
         fontSize: inlineDraft.fontSize,
+        fontFamily: inlineDraft.fontFamily,
+        fontWeight: inlineDraft.fontWeight,
         bgColor: inlineDraft.bgColor,
         color: inlineDraft.color,
       });
@@ -560,10 +660,11 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     const containerRect = containerRef.current.getBoundingClientRect();
     const spanRect = target.getBoundingClientRect();
     const computedPx = parseFloat(window.getComputedStyle(target).fontSize);
-    const rawPx = Number.isFinite(computedPx) && computedPx > 4 ? computedPx : spanRect.height * 0.8;
+    const fallbackPt = Number.isFinite(computedPx) && computedPx > 4 ? (computedPx / zoom) * 0.9 : (spanRect.height / zoom) * 0.78;
+    const metaMatch = findMatchingTextMeta(text);
     const baseFontSize = Math.max(
       8,
-      Math.min(48, Math.round((rawPx / zoom) * 10) / 10)
+      Math.min(48, Math.round((metaMatch?.fontSizePt ?? fallbackPt) * 10) / 10)
     );
 
     const nx = Math.max(0, (spanRect.left - containerRect.left) / containerRect.width);
@@ -581,6 +682,8 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       w: nw,
       h: nh,
       fontSize: baseFontSize,
+      fontFamily: metaMatch?.fontFamily ?? PDF_FONT_DOTUM,
+      fontWeight: metaMatch?.fontWeight ?? 'normal',
       bgColor: sampleBgHex(nx, ny),
       color: sampleFgHex(nx, ny, nw, nh),
     });
@@ -914,10 +1017,11 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                   backgroundColor: ann.coverBg ? ann.bgColor ?? '#ffffff' : 'transparent',
                   color: ann.color,
                   fontSize: `${ann.fontSize * zoom}px`,
-                  fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Pretendard Variable', sans-serif",
+                  fontFamily: ann.fontFamily || PDF_FONT_DOTUM,
+                  fontWeight: ann.fontWeight === 'bold' ? 700 : 400,
                   lineHeight: 1,
                 }}
-                className={`inline-block whitespace-pre text-left font-normal outline-none ${
+                className={`inline-block whitespace-pre text-left outline-none ${
                   isSelected
                     ? 'border-b border-[#00f3ff]/70 caret-[#00f3ff]'
                     : 'border-b border-transparent'
@@ -981,10 +1085,11 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                 backgroundColor: inlineDraft.bgColor,
                 color: inlineDraft.color,
                 fontSize: `${inlineDraft.fontSize * zoom}px`,
-                fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Pretendard Variable', sans-serif",
+                fontFamily: inlineDraft.fontFamily,
+                fontWeight: inlineDraft.fontWeight === 'bold' ? 700 : 400,
                 lineHeight: 1,
               }}
-              className="inline-block whitespace-pre border-b border-[#00f3ff] text-left font-normal caret-[#00f3ff] outline-none"
+              className="inline-block whitespace-pre border-b border-[#00f3ff] text-left caret-[#00f3ff] outline-none"
             />
           </div>
         </>
@@ -1109,6 +1214,8 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
       w?: number;
       h?: number;
       fontSize?: number;
+      fontFamily?: string;
+      fontWeight?: 'normal' | 'bold';
       bgColor?: string;
       color?: string;
     }
@@ -1125,6 +1232,8 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
       coverBg: true,
       bgColor: preset?.bgColor ?? '#ffffff',
       fontSize: preset?.fontSize ?? 14,
+      fontFamily: preset?.fontFamily ?? PDF_FONT_DOTUM,
+      fontWeight: preset?.fontWeight ?? 'normal',
       color: preset?.color ?? '#111827',
     };
     updatePdfState(doc.id, pages, [...annotations, ann]);
@@ -1455,14 +1564,43 @@ export const PdfView: React.FC<PdfViewProps> = ({ doc }) => {
         <div className="flex flex-wrap items-center gap-2">
           {selectedAnn && selectedAnn.type === 'text' && (
             <div className="flex items-center gap-1.5 rounded-md border border-[#00f3ff]/40 bg-[#05070e] px-2 py-0.5 text-[11px]">
+              <select
+                value={selectedAnn.fontFamily || PDF_FONT_DOTUM}
+                onChange={(e) =>
+                  updateAnnotation(selectedAnn.id, { fontFamily: e.target.value })
+                }
+                className="rounded border border-slate-800 bg-[#0a0f1d] px-1.5 py-0.5 text-[11px] text-slate-200 outline-none focus:border-[#00f3ff]"
+              >
+                {PDF_FONT_OPTIONS.map((opt) => (
+                  <option key={opt.labelKey} value={opt.value}>
+                    {translate(lang, opt.labelKey)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() =>
+                  updateAnnotation(selectedAnn.id, {
+                    fontWeight: selectedAnn.fontWeight === 'bold' ? 'normal' : 'bold',
+                  })
+                }
+                className={`rounded border px-1.5 py-0.5 font-serif text-[11px] font-bold transition ${
+                  selectedAnn.fontWeight === 'bold'
+                    ? 'border-[#00f3ff] bg-[#00f3ff]/20 text-[#00f3ff]'
+                    : 'border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                B
+              </button>
               <input
                 type="number"
-                min={8}
+                min={6}
                 max={72}
+                step={0.5}
                 value={selectedAnn.fontSize}
                 onChange={(e) =>
                   updateAnnotation(selectedAnn.id, {
-                    fontSize: Number(e.target.value) || 14,
+                    fontSize: Number(e.target.value) || 11,
                   })
                 }
                 className="w-12 bg-transparent font-mono text-white outline-none"

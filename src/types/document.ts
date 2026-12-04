@@ -27,6 +27,8 @@ export interface PdfAnnotation {
   coverBg?: boolean; // opaque cover behind text to replace existing PDF text
   bgColor?: string; // sampled background color (default #ffffff)
   fontSize: number;
+  fontFamily?: string;
+  fontWeight?: 'normal' | 'bold';
   color: string;
 }
 
