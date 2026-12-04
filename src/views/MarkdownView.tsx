@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown as markdownLang } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
 import {
+  ArrowLeftRight,
   Bold,
   Code2,
   Columns2,
@@ -64,7 +65,11 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const splitHostRef = useRef<HTMLDivElement | null>(null);
   const [syncScroll, setSyncScroll] = useState(true);
+  const [splitRatio, setSplitRatio] = useState(50);
+  const [swapped, setSwapped] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
   const syncScrollRef = useRef(syncScroll);
   syncScrollRef.current = syncScroll;
 
@@ -264,15 +269,30 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
 
         <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400">
           {markdownViewMode === 'split' && (
-            <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
-              <input
-                type="checkbox"
-                checked={syncScroll}
-                onChange={(e) => setSyncScroll(e.target.checked)}
-                className="accent-[#00f3ff]"
-              />
-              {translate(lang, 'markdown.syncScroll')}
-            </label>
+            <>
+              <button
+                type="button"
+                onClick={() => setSwapped((v) => !v)}
+                title="좌/우 위치 전환"
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition ${
+                  swapped
+                    ? 'border-[#ff007f]/60 bg-[#ff007f]/15 text-[#ff007f]'
+                    : 'border-slate-700 bg-[#05070e] text-slate-300 hover:border-[#00f3ff]/60 hover:text-[#00f3ff]'
+                }`}
+              >
+                <ArrowLeftRight className="h-3 w-3" />
+                좌우 전환
+              </button>
+              <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={syncScroll}
+                  onChange={(e) => setSyncScroll(e.target.checked)}
+                  className="accent-[#00f3ff]"
+                />
+                {translate(lang, 'markdown.syncScroll')}
+              </label>
+            </>
           )}
           <span>{translate(lang, 'markdown.words', { count: stats.words })}</span>
           <span>{translate(lang, 'markdown.lines', { count: stats.lines })}</span>
@@ -283,23 +303,68 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
       </div>
 
       {/* Split / Single Workspace */}
-      <div className="flex min-h-0 flex-1">
+      <div
+        ref={splitHostRef}
+        className={`flex min-h-0 flex-1 ${
+          markdownViewMode === 'split' && swapped ? 'flex-row-reverse' : 'flex-row'
+        } ${isResizing ? 'select-none' : ''}`}
+      >
         {markdownViewMode !== 'preview' && (
           <div
-            className={`no-print h-full overflow-hidden border-r border-[#00f3ff]/20 ${
-              markdownViewMode === 'split' ? 'w-1/2' : 'w-full'
+            style={
+              markdownViewMode === 'split'
+                ? { width: `${swapped ? 100 - splitRatio : splitRatio}%` }
+                : undefined
+            }
+            className={`no-print h-full shrink-0 overflow-hidden ${
+              markdownViewMode === 'split' ? '' : 'w-full'
             }`}
           >
             <div ref={editorHostRef} className="h-full w-full" />
           </div>
         )}
 
+        {markdownViewMode === 'split' && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            onDoubleClick={() => setSplitRatio(50)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setIsResizing(true);
+              const onMove = (ev: PointerEvent) => {
+                if (!splitHostRef.current) return;
+                const rect = splitHostRef.current.getBoundingClientRect();
+                if (rect.width <= 0) return;
+                const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+                setSplitRatio(Math.max(20, Math.min(80, pct)));
+              };
+              const onUp = () => {
+                setIsResizing(false);
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            }}
+            className={`no-print group relative z-10 flex w-2 shrink-0 cursor-col-resize items-center justify-center bg-[#0a0f1d] transition ${
+              isResizing ? 'bg-[#00f3ff]/30' : 'hover:bg-[#00f3ff]/20'
+            }`}
+          >
+            <div
+              className={`h-10 w-0.5 rounded-full transition ${
+                isResizing
+                  ? 'bg-[#00f3ff] shadow-[0_0_8px_#00f3ff]'
+                  : 'bg-[#00f3ff]/40 group-hover:bg-[#00f3ff]'
+              }`}
+            />
+          </div>
+        )}
+
         {markdownViewMode !== 'edit' && (
           <div
             ref={previewRef}
-            className={`print-area h-full overflow-y-auto bg-[#05070e] px-8 py-8 ${
-              markdownViewMode === 'split' ? 'w-1/2' : 'w-full'
-            }`}
+            className={`print-area h-full min-w-0 flex-1 overflow-y-auto bg-[#05070e] px-8 py-8`}
           >
             <article
               className="omni-prose mx-auto max-w-3xl pb-24"
