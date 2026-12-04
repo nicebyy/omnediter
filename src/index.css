@@ -385,16 +385,44 @@ html[data-theme="white"] .omni-prose {
   color: #1e293b !important;
 }
 
-html[data-theme="white"] .omni-prose h1,
-html[data-theme="white"] .omni-prose h2,
-html[data-theme="white"] .omni-prose h3 {
+html[data-theme="white"] .omni-prose h1 {
   color: #0f172a !important;
   text-shadow: none !important;
   border-color: #cbd5e1 !important;
 }
 
+html[data-theme="white"] .omni-prose h2 {
+  color: #1d4ed8 !important;
+  border-color: #dbeafe !important;
+}
+
+html[data-theme="white"] .omni-prose h3 {
+  color: #334155 !important;
+}
+
+html[data-theme="white"] .omni-prose strong {
+  color: #0f172a !important;
+}
+
 html[data-theme="white"] .omni-prose a {
   color: #2563eb !important;
+}
+
+html[data-theme="white"] .omni-prose blockquote {
+  border-left-color: #2563eb !important;
+  background: #eff6ff !important;
+  color: #334155 !important;
+}
+
+html[data-theme="white"] .omni-prose th {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="white"] .omni-prose th,
+html[data-theme="white"] .omni-prose td,
+html[data-theme="white"] .omni-prose hr {
+  border-color: #cbd5e1 !important;
 }
 
 html[data-theme="white"] .omni-prose code:not(.hljs) {
@@ -404,8 +432,12 @@ html[data-theme="white"] .omni-prose code:not(.hljs) {
 }
 
 html[data-theme="white"] .omni-prose .omni-code-wrap {
-  background: #1e293b !important;
+  background: #f8fafc !important;
   border-color: #cbd5e1 !important;
+}
+
+html[data-theme="white"] .omni-prose .omni-code-lang {
+  color: #2563eb !important;
 }
 
 html[data-theme="white"] .omni-prose .omni-code-copy {
@@ -414,13 +446,49 @@ html[data-theme="white"] .omni-prose .omni-code-copy {
   border-color: #94a3b8 !important;
 }
 
-html[data-theme="white"] .cm-editor {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
+html[data-theme="white"] .omni-prose .hljs {
+  background: transparent !important;
+  color: #1e293b !important;
 }
 
-html[data-theme="white"] .cm-content,
-html[data-theme="white"] .cm-line {
+html[data-theme="white"] .omni-prose .hljs-comment,
+html[data-theme="white"] .omni-prose .hljs-quote {
+  color: #64748b !important;
+}
+
+html[data-theme="white"] .omni-prose .hljs-keyword,
+html[data-theme="white"] .omni-prose .hljs-selector-tag,
+html[data-theme="white"] .omni-prose .hljs-deletion {
+  color: #cf222e !important;
+}
+
+html[data-theme="white"] .omni-prose .hljs-string,
+html[data-theme="white"] .omni-prose .hljs-addition,
+html[data-theme="white"] .omni-prose .hljs-regexp {
+  color: #0a3069 !important;
+}
+
+html[data-theme="white"] .omni-prose .hljs-title,
+html[data-theme="white"] .omni-prose .hljs-section,
+html[data-theme="white"] .omni-prose .hljs-function {
+  color: #8250df !important;
+}
+
+html[data-theme="white"] .omni-prose .hljs-number,
+html[data-theme="white"] .omni-prose .hljs-literal,
+html[data-theme="white"] .omni-prose .hljs-variable,
+html[data-theme="white"] .omni-prose .hljs-attr {
+  color: #0550ae !important;
+}
+
+html[data-theme="white"] .omni-prose .hljs-built_in,
+html[data-theme="white"] .omni-prose .hljs-type,
+html[data-theme="white"] .omni-prose .hljs-symbol {
+  color: #953800 !important;
+}
+
+html[data-theme="white"] .cm-editor {
+  background-color: #ffffff !important;
   color: #0f172a !important;
 }
 
@@ -465,6 +533,28 @@ html[data-theme="dark"] .neon-text-pink {
   text-shadow: none !important;
 }
 
+html[data-theme="dark"] .text-\[\#00f3ff\] {
+  color: #60a5fa !important;
+}
+
+html[data-theme="dark"] .text-\[\#00ff9d\] {
+  color: #34d399 !important;
+}
+
+html[data-theme="dark"] .text-\[\#ff007f\] {
+  color: #a78bfa !important;
+}
+
+html[data-theme="dark"] .text-\[\#ffb800\] {
+  color: #fbbf24 !important;
+}
+
+html[data-theme="dark"] .border-\[\#00f3ff\]\/20,
+html[data-theme="dark"] .border-\[\#00f3ff\]\/30,
+html[data-theme="dark"] .border-\[\#00f3ff\]\/40 {
+  border-color: #27272a !important;
+}
+
 html[data-theme="dark"] .bg-\[\#05070e\],
 html[data-theme="dark"] .bg-\[\#070b14\],
 html[data-theme="dark"] .bg-\[\#0a0f1d\],
@@ -474,6 +564,71 @@ html[data-theme="dark"] .bg-\[\#0a0f1d\]\/70,
 html[data-theme="dark"] .bg-\[\#0a0f1d\]\/90,
 html[data-theme="dark"] .bg-\[\#0c1322\] {
   background-color: #18181b !important;
+  border-color: #27272a !important;
+}
+
+html[data-theme="dark"] .omni-prose {
+  color: #e4e4e7 !important;
+}
+
+html[data-theme="dark"] .omni-prose h1 {
+  color: #f4f4f5 !important;
+  text-shadow: none !important;
+  border-color: #3f3f46 !important;
+}
+
+html[data-theme="dark"] .omni-prose h2 {
+  color: #93c5fd !important;
+  border-color: #27272a !important;
+}
+
+html[data-theme="dark"] .omni-prose h3 {
+  color: #c4b5fd !important;
+}
+
+html[data-theme="dark"] .omni-prose strong {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .omni-prose a {
+  color: #60a5fa !important;
+}
+
+html[data-theme="dark"] .omni-prose blockquote {
+  border-left-color: #60a5fa !important;
+  background: rgba(96, 165, 250, 0.08) !important;
+  color: #d4d4d8 !important;
+}
+
+html[data-theme="dark"] .omni-prose code:not(.hljs) {
+  background: #27272a !important;
+  color: #f4f4f5 !important;
+  border-color: #3f3f46 !important;
+}
+
+html[data-theme="dark"] .omni-prose .omni-code-wrap {
+  background: #18181b !important;
+  border-color: #27272a !important;
+}
+
+html[data-theme="dark"] .omni-prose .omni-code-lang {
+  color: #93c5fd !important;
+}
+
+html[data-theme="dark"] .omni-prose .omni-code-copy {
+  background: #27272a !important;
+  color: #e4e4e7 !important;
+  border-color: #3f3f46 !important;
+}
+
+html[data-theme="dark"] .omni-prose th {
+  background: #27272a !important;
+  color: #f4f4f5 !important;
+}
+
+html[data-theme="dark"] .omni-prose th,
+html[data-theme="dark"] .omni-prose td,
+html[data-theme="dark"] .omni-prose hr {
   border-color: #27272a !important;
 }
 
@@ -566,10 +721,50 @@ html[data-theme="chalkboard"] .omni-prose h3 {
   color: #f28482 !important;
 }
 
+html[data-theme="chalkboard"] .omni-prose strong {
+  color: #fff8dc !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose a {
+  color: #95d5b2 !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose blockquote {
+  border-left-color: #f4d35e !important;
+  background: rgba(244, 211, 94, 0.08) !important;
+  color: #e9e5cd !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose th {
+  background: rgba(149, 213, 178, 0.14) !important;
+  color: #f4d35e !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose th,
+html[data-theme="chalkboard"] .omni-prose td,
+html[data-theme="chalkboard"] .omni-prose hr {
+  border-color: #2d523d !important;
+}
+
 html[data-theme="chalkboard"] .omni-prose code:not(.hljs) {
   background: rgba(244, 211, 94, 0.14) !important;
   color: #f4d35e !important;
   border-color: rgba(244, 211, 94, 0.3) !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose .omni-code-wrap {
+  background: #0e1f16 !important;
+  border-color: #2d523d !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose .omni-code-lang {
+  color: #95d5b2 !important;
+}
+
+html[data-theme="chalkboard"] .omni-prose .omni-code-copy {
+  background: #14281d !important;
+  color: #f4d35e !important;
+  border-color: #2d523d !important;
 }
 
 html[data-theme="chalkboard"] .cm-editor {
@@ -591,11 +786,19 @@ html[data-theme="chalkboard"] .cm-activeLine {
 @media print {
   html,
   body,
-  #root {
+  #root,
+  #root > div,
+  main {
     background: #ffffff !important;
     color: #111111 !important;
+    width: 100% !important;
     height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
     overflow: visible !important;
+    position: static !important;
+    display: block !important;
+    zoom: 1 !important;
   }
 
   .no-print,
@@ -605,6 +808,7 @@ html[data-theme="chalkboard"] .cm-activeLine {
 
   .print-area {
     position: static !important;
+    display: block !important;
     width: 100% !important;
     height: auto !important;
     overflow: visible !important;
@@ -614,11 +818,22 @@ html[data-theme="chalkboard"] .cm-activeLine {
     margin: 0 !important;
   }
 
+  .omni-prose {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   .omni-prose,
   .omni-prose * {
     color: #111111 !important;
     text-shadow: none !important;
     border-color: #cccccc !important;
     background: transparent !important;
+  }
+
+  .omni-prose .omni-code-copy {
+    display: none !important;
   }
 }

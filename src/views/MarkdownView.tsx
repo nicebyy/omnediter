@@ -12,6 +12,7 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown as markdownLang } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
 import {
@@ -194,7 +195,9 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
         mdFormatKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownLang(),
-        syntaxCompartment.of(settings.theme === 'white' ? [] : oneDark),
+        syntaxCompartment.of(
+          settings.theme === 'white' ? syntaxHighlighting(defaultHighlightStyle) : oneDark
+        ),
         cyberEditorTheme,
         fontCompartment.of(makeFontTheme(settings.fontSize)),
         collapseDataImagesPlugin,
@@ -298,7 +301,9 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
     view.dispatch({
       effects: [
         fontCompartment.reconfigure(makeFontTheme(settings.fontSize)),
-        syntaxCompartment.reconfigure(settings.theme === 'white' ? [] : oneDark),
+        syntaxCompartment.reconfigure(
+          settings.theme === 'white' ? syntaxHighlighting(defaultHighlightStyle) : oneDark
+        ),
       ],
     });
   }, [settings.fontSize, settings.theme, fontCompartment, syntaxCompartment]);
@@ -511,7 +516,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = ({ doc }) => {
       {/* Split / Single Workspace */}
       <div
         ref={splitHostRef}
-        className={`flex min-h-0 flex-1 ${
+        className={`flex min-h-0 flex-1 print:block ${
           markdownViewMode === 'split' && swapped ? 'flex-row-reverse' : 'flex-row'
         } ${isResizing ? 'select-none' : ''}`}
       >
