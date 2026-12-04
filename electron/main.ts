@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,8 +9,29 @@ const __dirname = path.dirname(__filename);
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL || process.argv.includes('--dev'));
 const TEXT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.json']);
+const SUPPORTED_FILE_RE = /\.(md|markdown|txt|pdf|hwp|hwpx|pptx)$/i;
 
 let mainWindow: BrowserWindow | null = null;
+let pendingFilePath: string | null = null;
+
+function extractSupportedFileArg(argv: string[]): string | null {
+  for (const raw of argv.slice(1)) {
+    if (!raw || raw.startsWith('-')) continue;
+    const cleaned = raw.replace(/^"|"$/g, '');
+    if (!SUPPORTED_FILE_RE.test(cleaned)) continue;
+    const resolved = path.resolve(cleaned);
+    if (existsSync(resolved)) return resolved;
+  }
+  return null;
+}
+
+function dispatchOpenFile(filePath: string) {
+  if (mainWindow && !mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.send('omni:on-file-opened-from-os', filePath);
+  } else {
+    pendingFilePath = filePath;
+  }
+}
 
 function isTextFile(filePath: string): boolean {
   return TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
@@ -63,11 +85,10 @@ function createWindow() {
   }
 
   mainWindow.webContents.on('did-finish-load', () => {
-    const fileArg = process.argv.find((arg) =>
-      /\.(md|markdown|txt|pdf|hwp|hwpx|pptx)$/i.test(arg)
-    );
-    if (fileArg) {
-      mainWindow?.webContents.send('omni:on-file-opened-from-os', fileArg);
+    const target = pendingFilePath ?? extractSupportedFileArg(process.argv);
+    pendingFilePath = null;
+    if (target) {
+      mainWindow?.webContents.send('omni:on-file-opened-from-os', target);
     }
   });
 
@@ -76,15 +97,36 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
-  createWindow();
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+    const target = extractSupportedFileArg(commandLine);
+    if (target) dispatchOpenFile(target);
+  });
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    if (SUPPORTED_FILE_RE.test(filePath)) {
+      dispatchOpenFile(filePath);
     }
   });
-});
+
+  app.whenReady().then(() => {
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

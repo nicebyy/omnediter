@@ -76,7 +76,29 @@
     },
     "portable": {
       "artifactName": "OmniEditer-Portable-${version}.${ext}"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF Document",
+        "role": "Editor"
+      },
+      {
+        "ext": ["md", "markdown", "txt"],
+        "name": "Markdown & Text Document",
+        "role": "Editor"
+      },
+      {
+        "ext": ["hwp", "hwpx"],
+        "name": "Hancom Document",
+        "role": "Editor"
+      },
+      {
+        "ext": "pptx",
+        "name": "PowerPoint Presentation",
+        "role": "Editor"
+      }
+    ]
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.1",
